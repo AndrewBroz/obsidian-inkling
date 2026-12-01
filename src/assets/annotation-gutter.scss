@@ -60,19 +60,27 @@
     opacity 150ms ease-in-out;
 }
 
-// EXPL: Flat by design. Obsidian's own comment-adjacent surfaces (callouts, hover popovers,
-//       menus) carry no outline — they read as tinted surfaces lifted off the background. The
-//       previous 2px border clashed with every theme, and state (focus) was expressed by
-//       swapping the border's COLOR, which is invisible to anyone who reads shape before hue.
-//       State now rides on the surface itself.
-// EXPL: At rest a card is INERT: flat, recessed, no shadow, no buttons, no reply box — it is
-//       something to read, not something to act on. Everything actionable belongs to the SELECTED
-//       card, which lifts onto its own surface (see `-thread-highlight` below). This is the Google
-//       Docs model, and it is what makes a column of twenty comments legible: exactly one card at a
-//       time asks for attention.
-//
-//       Previously every card carried a shadow and revealed its buttons on hover, so the column read
-//       as twenty equally-important floating objects and selection was nearly invisible.
+// EXPL: CodeMirror's base theme clips every gutter (`.cm-gutter { overflow: hidden }`), and the cards fill this one's
+//       width, so the selected card's shadow was cut off in a straight line at both sides. `clip` with a margin keeps
+//       the clipping the fold animation needs and lets the ring and shadow show: they reach at most 16px past a card.
+//       Three classes to win over the base theme's two.
+.cm-gutters > .cm-gutter.cmtr-anno-gutter {
+  overflow: clip;
+  overflow-clip-margin: 16px;
+}
+
+// EXPL: No margin while the gutter is folded or empty (`--cmtr-anno-gutter-open` is 0), so nothing of a card shows at
+//       0px wide. A style query because Chromium computes `overflow-clip-margin` as 0 when it holds `calc()` with a
+//       variable in it.
+@container style(--cmtr-anno-gutter-open: 0) {
+  .cm-gutters > .cm-gutter.cmtr-anno-gutter {
+    overflow-clip-margin: 0px;
+  }
+}
+
+// EXPL: A resting card is a tinted surface with a hairline edge (`--background-modifier-border`, the colour of
+//       Obsidian's own input and embed outlines). The tint alone stands out from the note by only 1.1:1. The edge is a
+//       box-shadow ring rather than a border, so it takes no room and follows the radius.
 .cmtr-anno-gutter-thread {
   width: 100%;
   position: relative;
@@ -81,46 +89,95 @@
   border-radius: var(--radius-m);
 
   background-color: var(--background-secondary);
-  box-shadow: none;
+  box-shadow: 0 0 0 1px var(--background-modifier-border);
 
-  color: var(--text-muted);
+  color: var(--text-normal);
 
   transition:
     background-color 120ms ease-in-out,
     box-shadow 120ms ease-in-out;
 
-  // EXPL: Cards used to sit flush against each other and read as one undifferentiated slab. This
-  //       margin is what separates them — and it is only measured correctly because of the
-  //       `display: flow-root` on `.cm-gutterElement` below. See that rule.
+  // EXPL: Kept inside the GutterElement's height by its `display: flow-root` (below), so stacked cards don't overlap.
   margin-bottom: var(--size-4-3);
 }
 
-// EXPL: The selected card LIFTS onto its own surface: it steps up from the recessed
-//       `--background-secondary` of a resting card to `--background-primary` (the note's own paper),
-//       and takes the only shadow in the column. Google Docs does exactly this, and it is why one
-//       selected card reads instantly among twenty.
-//
-//       Selection is a `background-color` change, NOT the `background-image` tint this used to be —
-//       and that distinction is the whole reason this now works. Entries inside the card paint an
-//       opaque `background-color: inherit`, which OCCLUDES a parent's background-image (that bug ate
-//       two rounds of fixes). `inherit` resolves to the parent's computed COLOUR, so switching the
-//       colour instead means every child adopts the selected surface for free and the card changes
-//       as one object. The old descendant rule that had to repaint each entry is gone with it.
-.cmtr-anno-gutter-thread-highlight {
-  background-color: var(--background-primary);
-  box-shadow: var(--cmtr-card-shadow-focused);
+.cmtr-anno-gutter-thread:hover {
+  box-shadow: 0 0 0 1px var(--background-modifier-border-hover);
 }
 
+// EXPL: The selected card lifts onto the note's own surface, with an accent ring and a shadow. The ring carries the
+//       selection on its own where a shadow barely shows (dark themes). Entries paint `background-color: inherit`, so
+//       the whole card takes the new surface. Two classes, to win over `:hover` above.
+.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-highlight {
+  background-color: var(--background-primary);
+  box-shadow:
+    0 0 0 1px var(--cmtr-card-ring-focused),
+    var(--cmtr-card-shadow-focused);
+}
+
+// EXPL: A suggestion card has a stripe on its leading edge in the suggestion's colour, as the note marks it. The label
+//       ("Added:", "Deleted:", "Changed:") says the same in words. Above the entries, which paint opaque backgrounds,
+//       and below the action buttons (z-index 30).
+.cmtr-anno-gutter-thread-type-addition,
+.cmtr-anno-gutter-thread-type-deletion,
+.cmtr-anno-gutter-thread-type-substitution {
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 26;
+    width: 3px;
+    border-start-start-radius: var(--radius-m);
+    border-end-start-radius: var(--radius-m);
+    background-color: var(--cmtr-card-stripe);
+    pointer-events: none;
+  }
+}
+
+.cmtr-anno-gutter-thread-type-addition {
+  --cmtr-card-stripe: var(--addition-color);
+}
+
+.cmtr-anno-gutter-thread-type-deletion {
+  --cmtr-card-stripe: var(--deletion-color);
+}
+
+.cmtr-anno-gutter-thread-type-substitution {
+  --cmtr-card-stripe: var(--substitution-color);
+}
+
+// EXPL: A long entry scrolls inside the card. `auto`, so a short one shows no scrollbar where scrollbars always show.
 .cmtr-anno-gutter-annotation {
   width: 100%;
   max-height: 150px;
 
   background-color: inherit;
-  padding: var(--size-2-2);
+  padding: var(--size-2-2) var(--size-4-2);
   position: relative;
 
-  overflow-y: scroll;
+  overflow-y: auto;
   word-wrap: break-word;
+
+  // EXPL: Fades the last lines while there is more to scroll to, and not once the entry is scrolled to its end.
+  //       A scroll-driven animation runs only while the entry overflows, so a short entry never fades.
+  animation: cmtr-anno-gutter-more linear both;
+  animation-timeline: scroll(self);
+}
+
+@keyframes cmtr-anno-gutter-more {
+  from,
+  95% {
+    mask-image: linear-gradient(
+      to bottom,
+      black calc(100% - 2.5em),
+      transparent
+    );
+  }
+
+  to {
+    mask-image: none;
+  }
 }
 
 // EXPL: `:nth-child(1 of S)` / `:nth-last-child(1 of S)` (the CSS "of <selector-list>" form)
@@ -227,22 +284,16 @@
   z-index: 25;
 }
 
-// EXPL: `background-image: inherit` for the same reason `.cmtr-view-range-top` needs it (view.scss):
-//       this row is `position: sticky` with an opaque `background-color: inherit`, so it paints its
-//       own opaque layer over whatever the ENTRY painted underneath — and the entry's hover/editing
-//       state is a `background-image` tint. Without this, a hovered or edited entry renders with an
-//       untinted band across its metadata line.
-//
-//       `z-index` does NOT prevent this, despite what the ordering here suggests: a child always
-//       paints above its parent's background, whatever its z-index. z-index orders ELEMENTS, and the
-//       tint is not an element — it is the parent's background. Inheriting the gradient (`none` at
-//       rest, the entry's tint otherwise) is what actually keeps this row flush with its entry.
-.cmtr-anno-gutter-annotation-metadata {
-  font-size: var(--font-smallest);
-  color: var(--text-faint);
+// EXPL: The author and time row (`createMetadataInfoElement`), which stays in view while a long entry scrolls. It paints
+//       the entry's background colour and its hover or editing tint (`background-image: inherit`), so it covers the
+//       text scrolling under it without a band of a different shade.
+// EXPL: `--text-muted`: `.cmtr-metadata-info`'s `--text-faint` reads at 1.9–2.6:1 on a card, below the 4.5:1 that
+//       small text needs.
+.cmtr-anno-gutter-annotation > .cmtr-metadata-info {
+  color: var(--text-muted);
 
   position: sticky;
-  top: -4px;
+  top: calc(-1 * var(--size-2-2));
   background-color: inherit;
   background-image: inherit;
   z-index: 10;
@@ -484,7 +535,7 @@
 //       enough. A rule here read as a footer bolted onto the card rather than the next turn in the
 //       conversation.
 .cmtr-anno-gutter-reply {
-  padding: 0 var(--size-2-2) var(--size-2-2);
+  padding: 0 var(--size-4-2) var(--size-4-2);
 }
 
 // EXPL: `--background-modifier-form-field` is the surface Obsidian paints its own text inputs with,
@@ -502,6 +553,9 @@
     --background-modifier-form-field,
     var(--background-primary)
   );
+  // EXPL: The outline Obsidian gives its own inputs. On the selected card the field and the card are both the note's
+  //       surface, so without it the field doesn't show.
+  border: var(--input-border-width, 1px) solid var(--background-modifier-border);
   border-radius: var(--radius-s);
   padding: var(--size-2-1) var(--size-2-2);
 }
@@ -515,6 +569,7 @@
   padding: 0;
 
   .cmtr-anno-gutter-reply-editor .cm-editor {
+    border: none;
     background-color: transparent;
     padding: 0;
   }

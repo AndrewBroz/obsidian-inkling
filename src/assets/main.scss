@@ -54,13 +54,12 @@
   --comment-border-color: #679af4;
   --comment-inverse-color: #445f8f;
 
-  // EXPL: Obsidian's own --shadow-s/--shadow-l are multi-layer stacks with a ZERO x-offset, so they
-  //       fall straight down and travel a long way — on a comment card that read as a smudge bleeding
-  //       onto the card below rather than a lift. These imply a light source up and to the left (the
-  //       conventional direction), so the shadow falls down AND right, and they are kept short enough
-  //       to stay inside the 12px gap between cards.
-  --cmtr-card-shadow: 1px 1px 3px rgba(0, 0, 0, 0.08);
-  --cmtr-card-shadow-focused: 2px 3px 6px rgba(0, 0, 0, 0.16);
+  // EXPL: The selected card's shadow: a short contact shadow and a soft one under it. Reaches at most 16px past the card,
+  //       the room the gutter leaves for it (annotation-gutter.scss).
+  --cmtr-card-shadow-focused: 0 1px 2px rgba(0, 0, 0, 0.06),
+    0 4px 12px rgba(0, 0, 0, 0.08);
+  // EXPL: The selected card's ring.
+  --cmtr-card-ring-focused: var(--text-accent);
 }
 
 .theme-dark {
@@ -99,10 +98,12 @@
   --comment-border-color: #679af4;
   --comment-inverse-color: #bacff4;
 
-  // EXPL: See the light-theme note. Dark surfaces need a deeper shadow to read at all, since there is
-  //       far less contrast between a shadow and the background it falls on.
-  --cmtr-card-shadow: 1px 1px 3px rgba(0, 0, 0, 0.3);
-  --cmtr-card-shadow-focused: 2px 3px 7px rgba(0, 0, 0, 0.45);
+  // EXPL: Deeper than in light themes: a shadow shows far less against a dark surface.
+  --cmtr-card-shadow-focused: 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+  // EXPL: Mixed toward white: an accent is often too dark to show on a dark surface. An accent of #1f59b7 reads at
+  //       2.3:1 on Minimal's dark note, and at 4.4:1 mixed.
+  --cmtr-card-ring-focused: color-mix(in srgb, var(--text-accent), white 30%);
 }
 
 .cmtr-fail > button {

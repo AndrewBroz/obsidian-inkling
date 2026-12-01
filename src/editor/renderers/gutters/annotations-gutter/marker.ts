@@ -577,7 +577,9 @@ export class AnnotationMarker extends GutterMarker {
 		const reopen = this.reply_open;
 		this.hideReplyBox();
 
-		this.annotation_thread = createDiv({ cls: "cmtr-anno-gutter-thread" });
+		this.annotation_thread = createDiv({
+			cls: ["cmtr-anno-gutter-thread", "cmtr-anno-gutter-thread-type-" + this.annotation.type],
+		});
 		this.annotation_thread.addEventListener("click", this.onCommentThreadClick.bind(this));
 
 		// EXPL: Compact per-card actions (visible on hover/focus, see annotation-gutter.scss).
