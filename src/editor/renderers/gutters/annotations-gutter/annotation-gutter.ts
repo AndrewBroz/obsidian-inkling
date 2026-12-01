@@ -30,15 +30,6 @@ import { annotationGutterMarkers, AnnotationMarker } from "./marker";
 // EXPL: Margin between the gutter and the content
 const ANNOTATION_GUTTER_MARGIN = 24;
 
-/**
- * The space the gutter takes from the note's readable line width (annotation-gutter.scss `.cm-sizer`): its width and
- * the margin before it, or nothing while folded. Set as one so the two can never disagree.
- */
-function setReservedWidth(view: EditorView, width: number, folded: boolean) {
-	view.dom.style.setProperty("--cmtr-anno-gutter-width", folded ? "0px" : width + "px");
-	view.dom.style.setProperty("--cmtr-anno-gutter-margin", folded ? "0px" : ANNOTATION_GUTTER_MARGIN + "px");
-}
-
 // EXPL: Diameter (px) of the round fold button; annotation-gutter.scss sizes it from `--cmtr-fold-button-size`, which
 //       createFoldButton sets from this, so the CSS and the position maths can't disagree.
 // EXPL: 30px so that, folded, it fits inside Obsidian's 32px right file margin (`--file-margins-x`) clear of the text.
@@ -422,6 +413,8 @@ class AnnotationSingleGutterView extends SingleGutterView {
 	private line_width_probe: HTMLElement | undefined = undefined;
 	/** The pointer is within DIVIDER_REVEAL_RANGE of the divider line (see onPointerMove). */
 	private near_divider: boolean = false;
+	/** Counts width changes, so only the latest one's transition end places the cards again (setGutterWidth). */
+	private width_change: number = 0;
 	hide_on_empty: boolean = false;
 	width: number = 0;
 	add_fold_button: boolean = false;
@@ -454,7 +447,6 @@ class AnnotationSingleGutterView extends SingleGutterView {
 
 		this.shown_collapsed = this.collapsed;
 		this.setGutterWidth((this.hide_on_empty && !has_gutter_content(view.state)) || this.collapsed ? 0 : this.width);
-		setReservedWidth(this.view, this.width, this.collapsed);
 		this.gutterDom.style.marginInlineStart = this.collapsed ? "0" : ANNOTATION_GUTTER_MARGIN + "px";
 
 		if (this.add_fold_button)
@@ -570,7 +562,6 @@ class AnnotationSingleGutterView extends SingleGutterView {
 			(this.hide_on_empty && !has_gutter_content(this.view.state)) || this.collapsed ? 0 : this.width,
 		);
 		this.gutterDom.style.marginInlineStart = this.collapsed ? "0" : ANNOTATION_GUTTER_MARGIN + "px";
-		setReservedWidth(this.view, this.width, this.collapsed);
 		this.setFoldButtonState();
 		void this.dom.offsetWidth;
 		this.view.dom.classList.remove("cmtr-anno-gutter-instant");
@@ -593,6 +584,17 @@ class AnnotationSingleGutterView extends SingleGutterView {
 
 	/** The gutter's width in pixels: 0 while it is folded or hidden for having nothing to show. */
 	private setGutterWidth(width: number) {
+		if (this.dom.style.width !== width + "px") {
+			// EXPL: Cards are placed from their rendered heights (AnnotationUpdateContext.addElement). Placed while the
+			//       column's width is still changing, a card is measured too narrow and too tall, and the cards below it
+			//       keep that much extra space until something else places them again (seen as the plugin loads with a
+			//       note open). Placed again once the width has settled.
+			const change = ++this.width_change;
+			this.afterWidthTransition(() => {
+				if (change === this.width_change)
+					this.view.plugin(annotationGutterView)?.syncGutters(false);
+			});
+		}
 		this.dom.style.width = width + "px";
 		// EXPL: The room the gutter takes beside the text right now, with its margin. Under Minimal the gutter
 		//       container is out of flow (annotation-gutter.scss), so the text keeps this much clear of it.
@@ -637,28 +639,13 @@ class AnnotationSingleGutterView extends SingleGutterView {
 		this.resize_handle_el.toggle(has_gutter_content(this.view.state) && !this.collapsed);
 		this.resize_handle_el.addEventListener("mousedown", (e) => {
 			let initialPosition = e.clientX;
-			let isReadableLineWidth = this.view.state.field(editorInfoField).app.vault.getConfig("readableLineLength");
-			const temporarySheet = this.view.dom.doc.styleSheets[0];
 
 			// EXPL: Debounce to prevent excessive state updates and DOM redraws while dragging the handle
 			const setWidth = debounce((width: number) => {
 				this.width = Math.round(Math.max(0, width));
 				this.view.state.field(editorInfoField).app.workspace.requestSaveLayout();
 				this.setGutterWidth(this.width);
-				this.view.dom.style.setProperty("--cmtr-anno-gutter-width", this.width + "px");
 				this.updateFoldButtonPosition();
-
-				// TODO: Improve resizing logic when user has readable line length enabled
-				//       When resizing, .cm-line's width adjust even when not necessary, causing jarring content shifts
-				// EXPL: Freezes the width of .cm-line to prevent content shifting, reduces the amount of shifts a lot
-				// 		 (Trust me, it is _much_ worse without this bodge)
-				if (isReadableLineWidth) {
-					temporarySheet.deleteRule(temporarySheet.cssRules.length - 1);
-					temporarySheet.insertRule(
-						`.cmtr-anno-gutter-resizing .cm-line { width: ${this.view.contentDOM.clientWidth}px !important; }`,
-						temporarySheet.cssRules.length,
-					);
-				}
 			}, 25);
 
 			this.resize_handle_el!.classList.toggle("cmtr-anno-gutter-resize-handle-hover", true);
@@ -680,9 +667,6 @@ class AnnotationSingleGutterView extends SingleGutterView {
 				this.view.dom.doc.removeEventListener("mouseup", onMouseStop);
 				this.resize_handle_el!.classList.toggle("cmtr-anno-gutter-resize-handle-hover", false);
 				this.view.dom.classList.toggle("cmtr-anno-gutter-resizing", false);
-
-				if (isReadableLineWidth)
-					temporarySheet.deleteRule(temporarySheet.cssRules.length - 1);
 
 				// EXPL: setWidth places the button by measuring the column while its 50ms width transition is still
 				//       running, so after a drag the button was left where the divider had been (50px off after a 100px
@@ -746,23 +730,23 @@ class AnnotationSingleGutterView extends SingleGutterView {
 	 * Sets the fold button's `right` offset (pane-relative: the button is an absolutely positioned child of `view.dom`,
 	 * which doesn't scroll, so the button stays in view).
 	 * - Shown: centred on the divider line between the text and the gutter. Once the layout is settled that line is
-	 *   MEASURED (the gutter container's left edge, less the divider's offset), so it holds in any theme: Minimal, for
-	 *   one, drops the scroller's padding and lays the gutter out differently. While a fold animates, the CSS
-	 *   transitions `right` towards an estimate for Obsidian's default layout (the gutter panel's right edge is the
-	 *   `.cm-sizer`'s, inside the scroller's padding and scrollbar and, with readable line length on, centred), and
-	 *   the measured position replaces it when the animation ends.
+	 *   MEASURED (the gutter container's left edge, less the divider's offset), so it holds in any theme. While a fold
+	 *   animates, the CSS transitions `right` towards an estimate (the gutter's right edge is the pane's, less the
+	 *   scrollbar and the right margin, annotation-gutter.scss), and the measured position replaces it when the
+	 *   animation ends.
 	 * - Folded: centred in the strip right of the text: the scroller's right padding (`padding: var(--file-margins)`),
 	 *   or `--file-margins-x` where a theme moves that margin elsewhere (Minimal zeroes the scroller's padding and keeps
 	 *   the lines that far from the edge). The 30px button fits in the default 32px strip, clear of the text.
 	 */
 	updateFoldButtonPosition() {
 		if (!this.fold_button_el) return;
+		const scroller = this.view.scrollDOM;
+		const scroller_style = scroller.win.getComputedStyle(scroller);
+		const strip = Math.max(
+			parseFloat(scroller_style.paddingRight) || 0,
+			parseFloat(scroller_style.getPropertyValue("--file-margins-x")) || 0,
+		);
 		if (this.shown_collapsed) {
-			const scroller_style = this.view.scrollDOM.win.getComputedStyle(this.view.scrollDOM);
-			const strip = Math.max(
-				parseFloat(scroller_style.paddingRight) || 0,
-				parseFloat(scroller_style.getPropertyValue("--file-margins-x")) || 0,
-			);
 			this.fold_button_el.style.right = `${Math.max(FOLDED_FOLD_BUTTON_EDGE_INSET, (strip - FOLD_BUTTON_SIZE) / 2)}px`;
 			return;
 		}
@@ -773,24 +757,12 @@ class AnnotationSingleGutterView extends SingleGutterView {
 			this.fold_button_el.style.right = `${pane.right - divider - FOLD_BUTTON_SIZE / 2}px`;
 			return;
 		}
-		const scroller = this.view.scrollDOM;
-		const style = scroller.win.getComputedStyle(scroller);
-		const padding_right = parseFloat(style.paddingRight) || 0;
 		const scrollbar = Math.max(0, scroller.offsetWidth - scroller.clientWidth);
-		let side_margin = 0;
-		if (this.view.state.field(editorInfoField).app.vault.getConfig("readableLineLength")) {
-			const inner = scroller.clientWidth - (parseFloat(style.paddingLeft) || 0) - padding_right;
-			const sizer = this.readableWidth() + this.width + ANNOTATION_GUTTER_MARGIN;
-			side_margin = Math.max(0, (inner - sizer) / 2);
-		}
-		const divider = scrollbar + padding_right + side_margin + this.width + DIVIDER_OFFSET;
+		const divider = scrollbar + strip + this.width + DIVIDER_OFFSET;
 		this.fold_button_el.style.right = `${divider - FOLD_BUTTON_SIZE / 2}px`;
 	}
 
 	foldGutter() {
-		// EXPL: Measured before anything below restyles the gutter: reading it after the gutter's margin is
-		//       applied forces a layout in which that margin has already squeezed the content.
-		const content_width = this.view.contentDOM.clientWidth;
 		// EXPL: The animation is 400ms (annotation-gutter.scss); a timer rather than transitionend, which never comes
 		//       when the width doesn't change (a gutter hidden for having nothing to show).
 		this.folding = true;
@@ -819,55 +791,6 @@ class AnnotationSingleGutterView extends SingleGutterView {
 		}
 		this.setGutterWidth(this.shown_collapsed ? 0 : this.width);
 		this.gutterDom.style.marginInlineStart = this.shown_collapsed ? "0" : ANNOTATION_GUTTER_MARGIN + "px";
-
-		// EXPL: Not under Minimal: its `.cm-sizer` fills the pane rather than centring at the readable width, so the
-		//       margins below slid the text the wrong way for 0.4s and then jumped it (by up to 300px, measured in the
-		//       sandbox). There the gutter is out of flow and the text's margin transitions with the gutter's width
-		//       (annotation-gutter.scss), which is the whole animation.
-		if (this.dom.classList.contains("is-minimal"))
-			setReservedWidth(this.view, this.width, this.shown_collapsed);
-		else if (this.view.state.field(editorInfoField).app.vault.getConfig("readableLineLength")) {
-			// EXPL: Computes the margin before and after the gutter has been folded
-			const readableLineWidth = parseInt(
-				getComputedStyle(this.view.scrollDOM).getPropertyValue("--file-line-width").trim(),
-			);
-			const marginWithoutGutter = Math.max(0, this.view.scrollDOM.innerWidth - readableLineWidth);
-			const marginWithGutter = Math.max(0, marginWithoutGutter - this.width - ANNOTATION_GUTTER_MARGIN);
-			const newMargin = (this.shown_collapsed ? marginWithoutGutter : marginWithGutter) / 2;
-			const oldMargin = (this.shown_collapsed ? marginWithGutter : marginWithoutGutter) / 2;
-
-			// EXPL: Freeze the contentDOM to prevent content shifting while the gutter is being folded
-			// EXPL: Through setProperty: assigning `"…px !important"` to `style.width` is an invalid value, which the
-			//       browser drops, so the freeze never applied and the text rewrapped mid-animation. No margin
-			//       correction either way: the text column is the readable line width whether or not the gutter shows
-			//       (`--cmtr-anno-gutter-margin`, annotation-gutter.scss). `flex-shrink` too: the content sits in a flex
-			//       row with the gutters, which otherwise squeezes it below its width while the gutter grows.
-			this.view.contentDOM.style.setProperty("width", content_width + "px", "important");
-			this.view.contentDOM.style.setProperty("min-width", content_width + "px", "important");
-			// EXPL: Set the old margin to transition from
-			this.view.scrollDOM.children[0].setAttribute(
-				"style",
-				`margin: 0 ${oldMargin}px; transition: margin 0.4s ease-in-out, max-width 0.4s ease-in-out;`,
-			);
-			if (!this.shown_collapsed)
-				setReservedWidth(this.view, this.width, false);
-
-			window.setTimeout(() => {
-				// EXPL: Transition to the new margin
-				this.view.scrollDOM.children[0].setAttribute(
-					"style",
-					`margin: 0 ${newMargin}px; transition: margin 0.4s ease-in-out, max-width 0.4s ease-in-out;`,
-				);
-				// EXPL: Whenever the gutter is finished folding, clean up all freezes
-				this.afterWidthTransition(() => {
-					this.view.contentDOM.style.removeProperty("width");
-					this.view.contentDOM.style.removeProperty("min-width");
-					this.view.scrollDOM.children[0].removeAttribute("style");
-					if (this.shown_collapsed)
-						setReservedWidth(this.view, this.width, true);
-				});
-			});
-		}
 	}
 
 	/**
@@ -919,7 +842,6 @@ class AnnotationSingleGutterView extends SingleGutterView {
 				//       branch above is skipped (hidden-on-empty / folded), so it's never stale once
 				//       the button becomes visible/unfolded again
 				this.updateFoldButtonPosition();
-				this.view.dom.style.setProperty("--cmtr-anno-gutter-width", this.width + "px");
 				// EXPL: A new width (from the settings) moves the narrow threshold.
 				this.onPaneResize();
 			}
@@ -940,7 +862,6 @@ class AnnotationSingleGutterView extends SingleGutterView {
 			if (hide_empty !== undefined) {
 				this.hide_on_empty = hide_empty;
 				this.setGutterWidth(this.hide_on_empty && !has_content ? 0 : this.width);
-				this.view.dom.style.setProperty("--cmtr-anno-gutter-width", this.width + "px");
 			}
 			if (fold_button !== undefined) {
 				this.add_fold_button = fold_button;

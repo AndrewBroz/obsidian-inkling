@@ -1,7 +1,7 @@
 import { browser, expect } from "@wdio/globals";
-import { before, describe, it } from "mocha";
+import { after, before, describe, it } from "mocha";
 
-import { ACTIVE_EDITOR, ACTIVE_LEAF, openNote, resizeWindow, settle } from "../helpers";
+import { ACTIVE_EDITOR, ACTIVE_LEAF, openNote, resizeWindow, setPaneWidth, settle } from "../helpers";
 
 // 0.15.3: while the comments show, the divider line between the note and the comment column and the round
 // "Hide comments" button on it are drawn only while the pointer is within 48px of the line (as in Google Docs:
@@ -122,9 +122,24 @@ describe("Comment column controls show on hover", function() {
 		await resizeWindow(2400, 1400);
 		await openNote("Hover.md");
 		await settle(800);
+		// The paragraph has to reach the column for "right next to the divider" to mean anything. The text sits
+		// against the column in a pane too narrow for centred text beside it, and the column stays open while the pane
+		// is wider than the text, the column and the gap together.
+		const widths = await browser.execute((leaf: string) => {
+			const probe = document.body.createDiv();
+			probe.style.width = "var(--file-line-width)";
+			const line = probe.offsetWidth;
+			probe.remove();
+			return { line, column: document.querySelector(`${leaf} .cmtr-anno-gutter`)!.getBoundingClientRect().width };
+		}, ACTIVE_LEAF);
+		await setPaneWidth(widths.line + widths.column + 24 + 60);
+		await settle(800);
 		at = await geometry();
-		// The paragraph has to reach the column for "right next to the divider" to mean anything.
 		expect(at.divider - at.lineRight).toBeLessThan(40);
+	});
+
+	after(async function() {
+		await browser.executeObsidian(({ app }) => app.workspace.rightSplit.collapse());
 	});
 
 	it("hides the divider line and the button while the pointer is away", async function() {
