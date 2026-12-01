@@ -15,7 +15,7 @@
 //       scroller is its containing block), with the text kept clear of it by the room the gutter takes
 //       (`--cmtr-anno-gutter-space`, annotation-gutter.ts setGutterWidth). Same layout as the override gave, checked in
 //       the sandbox: same card positions and alignment with their lines, no overlap, and the column scrolls with the
-//       note. `.is-minimal` is set on the gutter when Minimal is the active theme (index.ts).
+//       note. `.is-minimal` is set on the gutter while Minimal is the active theme (annotation-gutter.ts applyTheme).
 // EXPL: Inset from the pane's edge by `--file-margins-x`, the right margin Obsidian's own scroller padding gives the
 //       column in the default theme (Minimal zeroes that padding). Flush against the edge, the cards ran into the
 //       window's edge and were cut off.
@@ -304,6 +304,14 @@
 //       (`editorEl`), and the `.cm-editor` is inside it. The compound selector these rules shipped with never matched.
 .cmtr-anno-gutter-annotation-editor .cm-editor {
   min-height: auto;
+}
+
+// EXPL: Minimal sizes each line of a readable-width note to `--line-width` (40rem), at most `--max-width` (88%) of its
+//       column, and centres it. The rule matches the comment editors' lines through the note around them.
+.cmtr-anno-gutter-annotation-editor,
+.cmtr-anno-gutter-reply-editor {
+  --line-width: 100%;
+  --max-width: 100%;
 }
 
 // ================================================

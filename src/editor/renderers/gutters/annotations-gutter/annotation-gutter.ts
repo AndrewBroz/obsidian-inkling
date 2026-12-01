@@ -10,7 +10,7 @@
 import { Annotation, type EditorState, type Extension, Facet } from "@codemirror/state";
 import { BlockInfo, EditorView, GutterMarker, ViewUpdate } from "@codemirror/view";
 
-import { debounce, editorInfoField, setIcon } from "obsidian";
+import { debounce, editorInfoField, type EventRef, setIcon } from "obsidian";
 import { commentDraftField } from "../../../uix/extensions/comment-draft";
 import { markupFocusEffect } from "../../live-preview";
 import {
@@ -420,6 +420,7 @@ class AnnotationSingleGutterView extends SingleGutterView {
 	private folding_timer: number | undefined = undefined;
 	private resize_observer: ResizeObserver | undefined = undefined;
 	private line_width_probe: HTMLElement | undefined = undefined;
+	private css_change_ref: EventRef;
 	/** The pointer is within DIVIDER_REVEAL_RANGE of the divider line (see onPointerMove). */
 	private near_divider: boolean = false;
 	hide_on_empty: boolean = false;
@@ -447,6 +448,10 @@ class AnnotationSingleGutterView extends SingleGutterView {
 		// TODO: This is specifically done for popovers, there may be a better fix for this
 		if (this.view.dom.parentElement?.parentElement?.parentElement?.classList.contains("markdown-embed"))
 			this.folded = true;
+
+		const { workspace } = this.view.state.field(editorInfoField).app;
+		this.css_change_ref = workspace.on("css-change", () => this.applyTheme());
+		this.applyTheme();
 
 		this.hide_on_empty = config.hideOnEmpty;
 		this.add_fold_button = config.includeFoldButton;
@@ -589,6 +594,12 @@ class AnnotationSingleGutterView extends SingleGutterView {
 			this.view.state.field(editorInfoField).app.workspace.requestSaveLayout();
 		}
 		this.applyCollapsed();
+	}
+
+	/** Marks the gutter `is-minimal` while Minimal is the active theme (annotation-gutter.scss). */
+	private applyTheme() {
+		const { vault } = this.view.state.field(editorInfoField).app;
+		this.dom.toggleClass("is-minimal", vault.getConfig("cssTheme") === "Minimal");
 	}
 
 	/** The gutter's width in pixels: 0 while it is folded or hidden for having nothing to show. */
@@ -990,6 +1001,7 @@ class AnnotationSingleGutterView extends SingleGutterView {
 
 	destroy() {
 		window.clearTimeout(this.folding_timer);
+		this.view.state.field(editorInfoField).app.workspace.offref(this.css_change_ref);
 		this.resize_observer?.disconnect();
 		this.view.dom.removeEventListener("mousemove", this.onPointerMove);
 		this.view.dom.removeEventListener("mouseleave", this.onPointerLeave);

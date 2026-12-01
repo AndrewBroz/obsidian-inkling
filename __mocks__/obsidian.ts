@@ -399,7 +399,7 @@ export const editorLivePreviewField = StateField.define<boolean>({
 });
 
 export class App {
-	workspace: any = {};
+	workspace: any = new Events();
 	vault: any = {};
 	metadataCache: any = {};
 	embedRegistry: any = {};

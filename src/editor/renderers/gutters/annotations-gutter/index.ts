@@ -35,7 +35,7 @@ export {
 // 		 between Markers and Gutters (which is required for calling the moveGutter function)
 export const annotationGutter = (plugin: CommentatorPlugin) => {
 	const { extension, config } = annotation_gutter({
-		class: "cmtr-anno-gutter " + (plugin.app.vault.getConfig("cssTheme") === "Minimal" ? " is-minimal" : ""),
+		class: "cmtr-anno-gutter",
 		// EXPL: Two RangeSets: the annotations the document actually holds, plus the at most one
 		//       PROVISIONAL card for a comment the user is composing but has not submitted.
 		markers: v => [v.state.field(annotationGutterMarkers), v.state.field(pendingAnnotationMarkers)],
