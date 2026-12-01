@@ -38,7 +38,7 @@ import {
 	diffGutterCompartment,
 	diffGutterHideEmptyAnnotation,
 } from "./editor/renderers/gutters";
-import { focusRenderer, livepreviewRenderer, markupFocusState } from "./editor/renderers/live-preview";
+import { focusRenderer, livepreviewRenderer, markdownReset, markupFocusState } from "./editor/renderers/live-preview";
 import { postProcess, postProcessorRerender, postProcessorUpdate } from "./editor/renderers/post-process";
 import {
 	type MetadataStatusBarButton,
@@ -194,6 +194,7 @@ export default class CommentatorPlugin extends Plugin {
 			this.editorExtensions.push(
 				Prec.low(livepreviewRenderer(this.settings)),
 			);
+			this.editorExtensions.push(markdownReset);
 		}
 
 		// TODO: Rerender gutter on Ctrl+Scroll

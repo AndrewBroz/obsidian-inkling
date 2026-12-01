@@ -299,6 +299,15 @@ span.cm-strikethrough:has([data-type="cmtr-substitution"]) {
   text-decoration: unset;
 }
 
+// EXPL: Markdown styling a bracket opened, past the range's closer (markdown-reset.ts).
+.cmtr-markdown-reset span.cm-highlight {
+  background-color: unset;
+}
+
+.cmtr-markdown-reset span.cm-strikethrough {
+  text-decoration: unset;
+}
+
 // EXPL: The native-highlight neutralisation lives with the `.cmtr-highlight` rules above, not here.
 //       It was previously two separate rules written months apart, each enumerating the nesting the
 //       renderer produced AT THE TIME (native-wraps-plugin, then plugin-wraps-native) — and each was
