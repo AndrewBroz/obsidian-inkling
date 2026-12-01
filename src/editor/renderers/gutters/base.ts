@@ -379,6 +379,8 @@ export class GutterView {
 	dom: HTMLElement;
 	fixed: boolean;
 	prevViewport: { from: number; to: number };
+	/** Watches `.cm-content`'s size (see the constructor). */
+	content_observer: ResizeObserver;
 
 	constructor(
 		readonly view: EditorView,
@@ -398,6 +400,14 @@ export class GutterView {
 		this.dom.toggleClass("cmtr-gutters-fixed", this.fixed);
 		this.syncGutters(false);
 		this.insertGutters(view);
+
+		// MODF: CodeMirror measures its lines again when it changes the DOM or the scroller resizes. A stylesheet that
+		//       changes their height doesn't do either: after Inkling's own loaded with a note open, CodeMirror kept the
+		//       lines' earlier heights and the cards sat 31px below their lines. `.cm-content` keeps its own height beside
+		//       the gutters (main.scss), so it resizes when its lines do.
+		const Observer = (view.dom.win as typeof window).ResizeObserver;
+		this.content_observer = new Observer(() => view.requestMeasure());
+		this.content_observer.observe(view.contentDOM);
 	}
 
 	/**
@@ -544,6 +554,7 @@ export class GutterView {
 	}
 
 	destroy() {
+		this.content_observer.disconnect();
 		for (const view of this.gutters) view.destroy();
 		this.dom.remove();
 	}

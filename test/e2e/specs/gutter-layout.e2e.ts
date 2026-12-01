@@ -21,6 +21,9 @@ import {
 // column doesn't fit in the right margin.
 // Regression (found while fixing this): cards placed while the column's width was still changing kept gaps between
 // them, seen after the plugin loaded with a note open.
+// 0.16.0: CodeMirror didn't measure the lines again when a stylesheet changed their height. After the plugin reloaded
+// with the note open, its stylesheet arrived after its editor extensions had drawn the note, and every card sat 31-35px
+// below its line (on Obsidian 1.8.7 in CI). The column's min-height also held `.cm-content` at its old height.
 
 /** The gap between the text and the column (ANNOTATION_GUTTER_MARGIN). */
 const MARGIN = 24;
@@ -77,6 +80,20 @@ const layout = () =>
 	);
 
 const centre = (left: number, right: number) => (left + right) / 2;
+
+/** The first card's top edge and the top of the line it belongs to. */
+const firstCardAndLine = () =>
+	browser.execute(
+		(leaf: string, editor: string) => {
+			const card = document.querySelector(`${leaf} .cmtr-anno-gutter-thread`);
+			const line = [...document.querySelectorAll(`${editor} .cm-content > .cm-line`)]
+				.find(l => l.textContent?.includes("Cognitive security"));
+			if (!card || !line) throw new Error("no first card or its line");
+			return { card: Math.round(card.getBoundingClientRect().top), line: Math.round(line.getBoundingClientRect().top) };
+		},
+		ACTIVE_LEAF,
+		ACTIVE_EDITOR,
+	);
 
 /** The cards' top edges. */
 const cardTops = () =>
@@ -136,6 +153,25 @@ describe("Comment column layout", function() {
 		await obsidianPage.enablePlugin(PLUGIN_ID);
 		await settle(1500);
 		expect(await cardTops()).toEqual(fresh);
+	});
+
+	it("keeps the cards beside their lines when a stylesheet changes the lines' height", async function() {
+		const before = await firstCardAndLine();
+		expect(Math.abs(before.card - before.line)).toBeLessThan(2);
+		// A smaller font, then back.
+		for (const size of ["12px", ""]) {
+			await browser.execute((size: string) => {
+				document.getElementById("e2e-line-size")?.remove();
+				if (!size) return;
+				const style = document.head.createEl("style", { attr: { id: "e2e-line-size" } });
+				style.textContent = `.markdown-source-view.mod-cm6 .cm-content { font-size: ${size}; }`;
+			}, size);
+			await settle(800);
+			const now = await firstCardAndLine();
+			if (size) expect(now.line).not.toBe(before.line);
+			else expect(now.line).toBe(before.line);
+			expect(Math.abs(now.card - now.line)).toBeLessThan(2);
+		}
 	});
 
 	it("keeps the text in place when the column folds and comes back", async function() {
