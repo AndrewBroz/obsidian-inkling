@@ -1,7 +1,7 @@
 import { browser, expect } from "@wdio/globals";
 import { after, before, describe, it } from "mocha";
 
-import { ACTIVE_EDITOR, ACTIVE_LEAF, openNote, resizeWindow, setPaneWidth, settle } from "../helpers";
+import { ACTIVE_EDITOR, ACTIVE_LEAF, approach, openNote, resizeWindow, setPaneWidth, settle } from "../helpers";
 
 // 0.15.3: while the comments show, the divider line between the note and the comment column and the round
 // "Hide comments" button on it are drawn only while the pointer is within 48px of the line (as in Google Docs:
@@ -60,25 +60,26 @@ const geometry = () =>
 
 const opacity = async (selector: string) => Number((await browser.$(selector).getCSSProperty("opacity")).value);
 
-/** Waits out the 150ms fade until the element's opacity is `value`. */
-const waitOpacity = (selector: string, value: number, what: string) =>
-	browser.waitUntil(async () => (await opacity(selector)) === value, {
+const moveTo = (x: number, y: number) => approach(x, y).perform();
+
+/**
+ * Waits out the 150ms fade until the element's opacity is `value`, moving the pointer to `at` (if given) again on each
+ * try: something outside the spec can undo a hover (see `approach`).
+ */
+const waitOpacity = (selector: string, value: number, what: string, at?: readonly [number, number]) =>
+	browser.waitUntil(async () => {
+		if (at) await moveTo(...at);
+		return (await opacity(selector)) === value;
+	}, {
 		timeout: 2000,
 		timeoutMsg: `${what}: opacity stayed ${value === 1 ? "below 1" : "above 0"}`,
 	});
 
-const pointer = () => browser.action("pointer", { parameters: { pointerType: "mouse" } });
-
-const moveTo = (x: number, y: number) =>
-	pointer().move({ x: Math.round(x), y: Math.round(y), origin: "viewport" }).perform();
-
-const click = (x: number, y: number) =>
-	pointer().move({ x: Math.round(x), y: Math.round(y), origin: "viewport" }).down().up().perform();
+const click = (x: number, y: number) => approach(x, y).down().up().perform();
 
 /** Presses at the first point, moves to the second (over `duration` ms; 0 jumps there) and releases at once. */
 const drag = (x1: number, y1: number, x2: number, y2: number, duration = 200) =>
-	pointer()
-		.move({ x: Math.round(x1), y: Math.round(y1), origin: "viewport" })
+	approach(x1, y1)
 		.down()
 		.move({ x: Math.round(x2), y: Math.round(y2), origin: "viewport", duration })
 		.up()
@@ -143,23 +144,21 @@ describe("Comment column controls show on hover", function() {
 	});
 
 	it("hides the divider line and the button while the pointer is away", async function() {
-		await moveTo(at.divider - 300, at.lineY);
-		await waitOpacity(BUTTON, 0, "button at rest");
-		await waitOpacity(HANDLE, 0, "divider line at rest");
+		const away = [at.divider - 300, at.lineY] as const;
+		await waitOpacity(BUTTON, 0, "button at rest", away);
+		await waitOpacity(HANDLE, 0, "divider line at rest", away);
 		expect(await label()).toBe("Hide comments");
 	});
 
 	it("shows them when the pointer comes within 48px of the divider, on either side", async function() {
 		for (const [side, x, y] of [["note", at.divider - INSIDE, at.lineY], ["card", at.divider + INSIDE, at.cardY]] as const) {
-			await moveTo(at.divider + (side === "note" ? -OUTSIDE : OUTSIDE), y);
-			await waitOpacity(BUTTON, 0, `button ${OUTSIDE}px away on the ${side} side`);
-			await waitOpacity(HANDLE, 0, `divider line ${OUTSIDE}px away on the ${side} side`);
-			await moveTo(x, y);
-			await waitOpacity(BUTTON, 1, `button ${INSIDE}px away on the ${side} side`);
-			await waitOpacity(HANDLE, 1, `divider line ${INSIDE}px away on the ${side} side`);
+			const outside = [at.divider + (side === "note" ? -OUTSIDE : OUTSIDE), y] as const;
+			await waitOpacity(BUTTON, 0, `button ${OUTSIDE}px away on the ${side} side`, outside);
+			await waitOpacity(HANDLE, 0, `divider line ${OUTSIDE}px away on the ${side} side`, outside);
+			await waitOpacity(BUTTON, 1, `button ${INSIDE}px away on the ${side} side`, [x, y]);
+			await waitOpacity(HANDLE, 1, `divider line ${INSIDE}px away on the ${side} side`, [x, y]);
 		}
-		await moveTo(at.divider - 300, at.lineY);
-		await waitOpacity(BUTTON, 0, "button after the pointer left");
+		await waitOpacity(BUTTON, 0, "button after the pointer left", [at.divider - 300, at.lineY]);
 	});
 
 	it("still lets the note take clicks and text selection right next to the divider", async function() {
@@ -185,8 +184,8 @@ describe("Comment column controls show on hover", function() {
 	});
 
 	it("shows the button while it has keyboard focus", async function() {
-		await moveTo(at.divider - 300, at.lineY);
-		await waitOpacity(BUTTON, 0, "button at rest");
+		const away = [at.divider - 300, at.lineY] as const;
+		await waitOpacity(BUTTON, 0, "button at rest", away);
 		// EXPL: A real key first: the browser shows focus as keyboard focus (`:focus-visible`) when the last thing the user
 		//       did was press a key. Chrome 120 (Obsidian 1.8.7's installer) has no `focusVisible` option on focus().
 		await browser.keys("Shift");
@@ -195,21 +194,19 @@ describe("Comment column controls show on hover", function() {
 		}, BUTTON);
 		await waitOpacity(BUTTON, 1, "focused button");
 		await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
-		await waitOpacity(BUTTON, 0, "button after losing focus");
+		await waitOpacity(BUTTON, 0, "button after losing focus", away);
 	});
 
 	it("keeps the button on the divider after the column is resized", async function() {
 		// EXPL: A quick drag: the column's last width lands just after the button is let go, which is when the button
 		//       used to be placed from a column still in its width transition.
-		await moveTo(at.divider, at.lineY + 200);
-		await waitOpacity(HANDLE, 1, "divider line before the drag");
+		await waitOpacity(HANDLE, 1, "divider line before the drag", [at.divider, at.lineY + 200]);
 		await drag(at.divider, at.lineY + 200, at.divider - 60, at.lineY + 200, 0);
 		await settle(1200);
 		const resized = await geometry();
 		expect(Math.abs(resized.divider - at.divider)).toBeGreaterThan(10);
 		expect(Math.abs(resized.button - resized.divider)).toBeLessThan(2);
-		await moveTo(resized.divider, at.lineY + 200);
-		await waitOpacity(HANDLE, 1, "divider line before the drag back");
+		await waitOpacity(HANDLE, 1, "divider line before the drag back", [resized.divider, at.lineY + 200]);
 		await drag(resized.divider, at.lineY + 200, resized.divider + 60, at.lineY + 200, 0);
 		await settle(1200);
 		at = await geometry();

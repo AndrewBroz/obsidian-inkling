@@ -5,6 +5,7 @@ import { obsidianPage } from "wdio-obsidian-service";
 import {
 	ACTIVE_EDITOR,
 	ACTIVE_LEAF,
+	approach,
 	openNote,
 	PLUGIN_ID,
 	resizeWindow,
@@ -87,16 +88,10 @@ const cardTops = () =>
 		ACTIVE_LEAF,
 	);
 
-const pointer = () => browser.action("pointer", { parameters: { pointerType: "mouse" } });
-
-/** Drags the divider line by `dx`, revealing it first (it only shows near the pointer). */
+/** Drags the divider line by `dx`. The pointer reaching the line reveals it (it only shows near the pointer). */
 const dragDivider = async (at: Layout, dx: number) => {
 	const y = 600;
-	await pointer().move({ x: Math.round(at.divider - 20), y, origin: "viewport" }).perform();
-	await pointer().move({ x: Math.round(at.divider), y, origin: "viewport" }).perform();
-	await settle(300);
-	await pointer()
-		.move({ x: Math.round(at.divider), y, origin: "viewport" })
+	await approach(at.divider, y)
 		.down()
 		.move({ x: Math.round(at.divider + dx), y, origin: "viewport", duration: 200 })
 		.up()
