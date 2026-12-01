@@ -183,10 +183,6 @@ export interface PluginSettings {
 	 */
 	tag_completion: boolean;
 	/**
-	 * Automatically correct invalid criticmarkup tags
-	 */
-	tag_correcter: boolean;
-	/**
 	 * Remove CM syntax when copying text to clipboard
 	 */
 	clipboard_remove_syntax: boolean;

@@ -66,22 +66,6 @@ let comment_rendering_mode_notices = {
 	{/snippet}
 </SettingItem>
 
-<SettingItem
-	name="Automatic tag correction"
-	description="Dangling tags and redundant whitespaces automatically get removed to prevent invalid CriticMarkup syntax"
-	type="toggle"
->
-	{#snippet control()}
-		<Toggle
-			value={plugin.settings.tag_correcter}
-			onChange={() => {
-				plugin.settings.tag_correcter = !plugin.settings.tag_correcter;
-				void plugin.saveSettings();
-			}}
-		/>
-	{/snippet}
-</SettingItem>
-
 <!--<SettingItem-->
 <!--	name="Edit Info"-->
 <!--	description="Display a warning when editing a suggestion is not allowed due to editing rules"-->

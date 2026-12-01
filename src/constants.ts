@@ -61,7 +61,6 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	annotation_gutter_width: 300,
 
 	tag_completion: true,
-	tag_correcter: true,
 	clipboard_remove_syntax: true,
 	edit_info: true,
 
@@ -231,6 +230,17 @@ export function clampEditMode(settings: PluginSettings): void {
 		settings.default_edit_mode = EditMode.CORRECTED;
 }
 
+// EXPL: Settings that no longer exist. Saved data still holds them; they are dropped on load.
+const REMOVED_SETTINGS = ["tag_correcter"] as const;
+
+/** Deletes removed settings from `settings`. Returns whether there were any, so the caller saves. */
+export function dropRemovedSettings(settings: PluginSettings): boolean {
+	const stored = settings as unknown as Record<string, unknown>;
+	const found = REMOVED_SETTINGS.filter(key => key in stored);
+	for (const key of found) delete stored[key];
+	return found.length > 0;
+}
+
 export const REQUIRES_FULL_RELOAD: Set<string> = new Set([
 	"live_preview",
 	"diff_gutter",
@@ -238,7 +248,6 @@ export const REQUIRES_FULL_RELOAD: Set<string> = new Set([
 	"annotation_gutter_focus_on_click",
 	"comment_style",
 	"tag_completion",
-	"tag_correcter",
 ]);
 
 export const REQUIRES_EDITOR_RELOAD: Set<string> = new Set([

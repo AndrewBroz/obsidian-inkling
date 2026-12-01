@@ -5,7 +5,6 @@ import { obsidianPage } from "wdio-obsidian-service";
 
 import {
 	ACTIVE_LEAF,
-	itUnlessKnownBug,
 	noteText,
 	openNote,
 	PLUGIN_ID,
@@ -17,10 +16,8 @@ import {
 // Inkling must leave a note's text alone unless the user edits it. Two ways it did not, both seen by a user:
 // - Sync: Obsidian applies a change made on another device to the open note as a transaction with the user event
 //   "set". Inkling's editing modes rewrote or dropped some of those changes, and the result was saved to the file.
-// - Cursor: moving the cursor out of a highlight or substitution made `rangeCorrecter` rewrite its text.
-// A test of an unfixed bug names its entry in docs/backlog.md and is skipped unless E2E_KNOWN_BUGS is set.
-
-const CORRECTER = "range-correcter-rewrites-markup";
+// - Cursor: moving the cursor out of a highlight or substitution that started with whitespace or held a blank line
+//   rewrote it ("Automatic tag correction", since removed). In Suggest mode each click added a section.
 
 // EXPL: Long enough for Obsidian to notice a file written behind its back, reload the note and save what the editor
 //       made of it. In the sandbox the reload came within a second.
@@ -149,8 +146,6 @@ async function shapes(): Promise<{ name: string; text: string }[]> {
 	});
 }
 
-// Shapes whose text a click out of the range rewrites (see CORRECTER).
-const REWRITTEN_ON_CLICK = new Set(["leading-space-highlight", "leading-space-substitution", "blank-line-highlight"]);
 
 // EXPL: Mocha builds the tests before `before` runs, so the shape names are listed here; a test checks that the
 //       fixture still has them all.
@@ -160,7 +155,9 @@ const SHAPES = [
 	"adjacent-comments",
 	"suggestions",
 	"trailing-space-highlight",
-	...REWRITTEN_ON_CLICK,
+	"leading-space-highlight",
+	"leading-space-substitution",
+	"blank-line-highlight",
 ];
 
 describe("Comment repair: cursor movement", function() {
@@ -170,22 +167,20 @@ describe("Comment repair: cursor movement", function() {
 		fixtures = new Map((await shapes()).map(s => [s.name, `Before.\n\n${s.text}\n\nAfter.\n`]));
 	});
 
-	itUnlessKnownBug()("has a fixture section for every shape", async function() {
+	it("has a fixture section for every shape", async function() {
 		expect([...fixtures.keys()].sort()).toEqual([...SHAPES].sort());
 	});
 
 	for (const mode of ["editing", "suggest"] as const) {
 		for (const shape of SHAPES) {
-			const bug = REWRITTEN_ON_CLICK.has(shape) ? CORRECTER : undefined;
-
-			itUnlessKnownBug(bug)(`${mode}: a click at any position leaves "${shape}" as it was`, async function() {
+			it(`${mode}: a click at any position leaves "${shape}" as it was`, async function() {
 				const text = fixtures.get(shape)!;
 				await freshNote(`Repair-click-${mode}-${shape}.md`, text, mode);
 				const change = await pointerSweep();
 				expect(change && `${change.from} → ${change.to}:\n${change.before}\nbecame\n${change.after}`).toBeNull();
 			});
 
-			itUnlessKnownBug()(`${mode}: arrow keys through "${shape}" leave it as it was`, async function() {
+			it(`${mode}: arrow keys through "${shape}" leave it as it was`, async function() {
 				const text = fixtures.get(shape)!;
 				await freshNote(`Repair-arrows-${mode}-${shape}.md`, text, mode);
 				await arrowSweep("ArrowRight");
@@ -195,10 +190,9 @@ describe("Comment repair: cursor movement", function() {
 		}
 	}
 
-	// The loop a user saw: each click into the highlight and out again added a section to the note. In Editing mode
-	// the first click strips the markup (see the click tests) and later ones change nothing.
-	for (const [mode, bug] of [["editing", undefined], ["suggest", CORRECTER]] as const) {
-		itUnlessKnownBug(bug)(`${mode}: clicking in and out of a range reaches a fixed point`, async function() {
+	// The loop a user saw: each click into the highlight and out again added a section to the note.
+	for (const mode of ["editing", "suggest"] as const) {
+		it(`${mode}: clicking in and out of a range reaches a fixed point`, async function() {
 			await freshNote(`Repair-loop-${mode}.md`, fixtures.get("leading-space-highlight")!, mode);
 			const texts: string[] = [];
 			for (let cycle = 0; cycle < 3; cycle++) {

@@ -170,11 +170,6 @@ export function settingDefinitions(plugin: CommentatorPlugin): SettingDefinition
 					"When copying in the editor to the clipboard, any CriticMarkup syntax is removed. Copying " +
 						"\"my {++text++}\" will result in \"my text\".",
 				),
-				toggle(
-					"tag_correcter",
-					"Automatic tag correction",
-					"Dangling tags and redundant whitespaces automatically get removed to prevent invalid CriticMarkup syntax",
-				),
 				toggle("editor_styling", "Show style while editing", "Keep the style of suggestions visible while editing"),
 				toggle(
 					"reveal_syntax_on_focus",
