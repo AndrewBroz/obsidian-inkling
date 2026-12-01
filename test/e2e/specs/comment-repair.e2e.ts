@@ -1,25 +1,32 @@
 import type { Transaction } from "@codemirror/state";
 import { browser, expect } from "@wdio/globals";
-import { before, describe } from "mocha";
+import { after, before, describe, it } from "mocha";
 import { obsidianPage } from "wdio-obsidian-service";
 
-import { itUnlessKnownBug, noteText, openNote, settle, toggleSuggestMode } from "../helpers";
+import {
+	ACTIVE_LEAF,
+	itUnlessKnownBug,
+	noteText,
+	openNote,
+	PLUGIN_ID,
+	runCommand,
+	settle,
+	toggleSuggestMode,
+} from "../helpers";
 
 // Inkling must leave a note's text alone unless the user edits it. Two ways it did not, both seen by a user:
 // - Sync: Obsidian applies a change made on another device to the open note as a transaction with the user event
-//   "set". Inkling's editing modes rewrote some of those changes, and the rewrite was saved to the file.
+//   "set". Inkling's editing modes rewrote or dropped some of those changes, and the result was saved to the file.
 // - Cursor: moving the cursor out of a highlight or substitution made `rangeCorrecter` rewrite its text.
 // A test of an unfixed bug names its entry in docs/backlog.md and is skipped unless E2E_KNOWN_BUGS is set.
 
-const SYNC_TRACKED = "sync-tracked-in-suggest-mode";
-const SYNC_DROPPED = "sync-bracket-change-dropped";
 const CORRECTER = "range-correcter-rewrites-markup";
 
 // EXPL: Long enough for Obsidian to notice a file written behind its back, reload the note and save what the editor
 //       made of it. In the sandbox the reload came within a second.
 const SYNC_MS = 3000;
 
-type Mode = "editing" | "suggest";
+type Mode = "editing" | "suggest" | "comment";
 
 /** Creates `path` with `text` (replacing an earlier copy), opens it in live preview and sets the edit mode. */
 async function freshNote(path: string, text: string, mode: Mode) {
@@ -34,7 +41,23 @@ async function freshNote(path: string, text: string, mode: Mode) {
 	);
 	await openNote(path);
 	if (mode === "suggest") await toggleSuggestMode();
+	if (mode === "comment") {
+		await runCommand("toggle-comment-mode");
+		await browser.$(`${ACTIVE_LEAF} .view-header [aria-label^="Current mode: commenting"]`).waitForExist();
+	}
 	await settle();
+}
+
+/** Turns Inkling's automatic cleanup of broken markup on or off. */
+async function setCleanup(on: boolean) {
+	await browser.executeObsidian(
+		({ app }, id, on) => {
+			const plugin = app.plugins.getPlugin(id) as unknown as { settings: { cleanup_broken_markup: boolean } };
+			plugin.settings.cleanup_broken_markup = on;
+		},
+		PLUGIN_ID,
+		on,
+	);
 }
 
 /** Writes `text` to the file as Obsidian Sync or iCloud would: on disk, behind the editor's back. */
@@ -206,34 +229,36 @@ describe("Comment repair: changes from another device", function() {
 		await browser.pause(SYNC_MS);
 	}
 
-	const editingCases: [string, (text: string) => string, string?][] = [
-		["an edited comment", t => t.replace("A comment", "A comment, edited")],
-		["a reply", t => t.replace("{>>A comment<<}", "{>>A comment<<}{>>A reply<<}")],
-		["a resolved comment", t => t.replace("{==highlighted text==}{>>A comment<<}", "highlighted text")],
-		["a duplicated comment", t => t.replace("{>>A comment<<}", "{>>A comment<<}{>>A comment<<}")],
-		["a duplicated closer", t => t.replace("<<}", "<<}<<}"), SYNC_DROPPED],
-		["a truncated closer", t => t.replace("<<} here", "<< here"), SYNC_DROPPED],
-		["added metadata", t => t.replace("{>>A comment<<}", "{>>A comment<<}{author=CZC time=1796100000}")],
-		["truncated metadata", t => t.replace("{>>A comment<<}", "{>>A comment<<}{author=CZC ti")],
-		["a new comment", t => t.replace("Last line.", "{==Last==}{>>new<<} line.")],
-		["a suggestion", t => t.replace("Last line.", "Last {++new ++}{author=CZC time=1796100000}line.")],
-	];
-	for (const [what, edit, bug] of editingCases) {
-		itUnlessKnownBug(bug)(`editing: applies ${what} as it arrives`, async function() {
-			const path = `Repair-sync-${what.replace(/\W+/g, "-")}.md`;
-			const sent = edit(base);
-			await receive(path, "editing", [sent]);
-			expect(await noteText()).toBe(sent);
-			expect(await onDisk(path)).toBe(sent);
-		});
-	}
+	describe("with automatic cleanup off", function() {
+		// EXPL: Some of these changes leave broken markup, which automatic cleanup removes once the user is idle.
+		//       That is tested below; here the change itself must arrive as sent.
+		before(() => setCleanup(false));
+		after(() => setCleanup(true));
 
-	itUnlessKnownBug(SYNC_TRACKED)("suggest: applies a new paragraph as it arrives", async function() {
-		const path = "Repair-sync-suggest.md";
-		const sent = base.replace("Last line.", "A paragraph from another device.\n\nLast line.");
-		await receive(path, "suggest", [sent]);
-		expect(await noteText()).toBe(sent);
-		expect(await onDisk(path)).toBe(sent);
+		const cases: [string, (text: string) => string][] = [
+			["an edited comment", t => t.replace("A comment", "A comment, edited")],
+			["a reply", t => t.replace("{>>A comment<<}", "{>>A comment<<}{>>A reply<<}")],
+			["a resolved comment", t => t.replace("{==highlighted text==}{>>A comment<<}", "highlighted text")],
+			["a duplicated comment", t => t.replace("{>>A comment<<}", "{>>A comment<<}{>>A comment<<}")],
+			["a duplicated closer", t => t.replace("<<}", "<<}<<}")],
+			["a truncated closer", t => t.replace("<<} here", "<< here")],
+			["added metadata", t => t.replace("{>>A comment<<}", "{>>A comment<<}{author=CZC time=1796100000}")],
+			["truncated metadata", t => t.replace("{>>A comment<<}", "{>>A comment<<}{author=CZC ti")],
+			["a new comment", t => t.replace("Last line.", "{==Last==}{>>new<<} line.")],
+			["a suggestion", t => t.replace("Last line.", "Last {++new ++}{author=CZC time=1796100000}line.")],
+			["a new paragraph", t => t.replace("Last line.", "A paragraph from another device.\n\nLast line.")],
+		];
+		for (const mode of ["editing", "suggest", "comment"] as const) {
+			for (const [what, edit] of cases) {
+				it(`${mode}: applies ${what} as it arrives`, async function() {
+					const path = `Repair-sync-${mode}-${what.replace(/\W+/g, "-")}.md`;
+					const sent = edit(base);
+					await receive(path, mode, [sent]);
+					expect(await noteText()).toBe(sent);
+					expect(await onDisk(path)).toBe(sent);
+				});
+			}
+		}
 	});
 
 	// A collaborator types; Sync delivers each save while the last one's handling may still be unsaved here.
@@ -244,8 +269,8 @@ describe("Comment repair: changes from another device", function() {
 		steps.push(text.replace("Last line.", "{==Last==}{>>CZC note<<}{author=CZC time=1796100000} line."));
 		return steps;
 	};
-	for (const [mode, bug] of [["editing", undefined], ["suggest", SYNC_TRACKED]] as const) {
-		itUnlessKnownBug(bug)(`${mode}: a burst of changes ends at the last one`, async function() {
+	for (const mode of ["editing", "suggest"] as const) {
+		it(`${mode}: a burst of changes ends at the last one`, async function() {
 			const path = `Repair-burst-${mode}.md`;
 			const steps = burst(base);
 			await receive(path, mode, steps, 400);
@@ -257,7 +282,7 @@ describe("Comment repair: changes from another device", function() {
 
 	// Two devices with the note open in Suggest mode. Each saves what its editor made of the other's change; they
 	// must settle on one text within a few rounds, or Sync keeps going.
-	itUnlessKnownBug(SYNC_TRACKED)("suggest: two devices settle on one text", async function() {
+	it("suggest: two devices settle on one text", async function() {
 		const path = "Repair-two-devices.md";
 		await freshNote(path, base, "suggest");
 		let a = base.replace("Last line.", "Last line.\n\nA adds a paragraph."), b = base;
@@ -274,5 +299,31 @@ describe("Comment repair: changes from another device", function() {
 			}
 		}
 		expect(a === b ? "settled" : rounds.join("\n---\n")).toBe("settled");
+	});
+
+	// Automatic cleanup runs on a change from outside, once the user is idle (cleanup-trigger.ts).
+	for (const mode of ["editing", "suggest"] as const) {
+		it(`${mode}: cleans broken markup that arrives with a change to a range`, async function() {
+			const path = `Repair-cleanup-${mode}.md`;
+			const sent = base.replace("A comment", "A comment, edited").replace("Last line.", "Last {++line.");
+			await receive(path, mode, [sent]);
+			const cleaned = sent.replace("{++", "");
+			expect(await noteText()).toBe(cleaned);
+			expect(await onDisk(path)).toBe(cleaned);
+		});
+	}
+
+	// Cleanup removes the opener of a comment that arrives half written. The rest of it arriving afterwards must still
+	// win: the note ends as the other device sent it.
+	it("editing: a comment that arrives in two parts ends whole after cleanup ran between them", async function() {
+		const path = "Repair-cleanup-race.md";
+		const partial = base.replace("Last line.", "{==Last==}{>>CZC note");
+		const whole = base.replace("Last line.", "{==Last==}{>>CZC note<<}{author=CZC time=1796100000} line.");
+		await receive(path, "editing", [partial]);
+		expect(await noteText()).toBe(partial.replace("{>>CZC", "CZC"));
+		await writeFromOutside(path, whole);
+		await browser.pause(SYNC_MS);
+		expect(await noteText()).toBe(whole);
+		expect(await onDisk(path)).toBe(whole);
 	});
 });

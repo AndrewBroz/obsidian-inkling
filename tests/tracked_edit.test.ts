@@ -50,6 +50,10 @@ describe("the denylist exempts only what it must", () => {
 		expect(is_exempt_from_tracking(txWith("input.type", pluginEditAnnotation.of(true)))).toBe(true);
 	});
 
+	test("Obsidian loading a change to the file (Sync, another app) is exempt", () => {
+		expect(is_exempt_from_tracking(txWith("set"))).toBe(true);
+	});
+
 	test("a remote (collaborative) change is exempt", () => {
 		expect(is_exempt_from_tracking(txWith("input.type", Transaction.remote.of(true)))).toBe(true);
 	});
