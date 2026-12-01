@@ -9,7 +9,6 @@ import {
 	CommentRange,
 	type CriticMarkupRange,
 	getRangesInText,
-	RANGE_PROTOTYPE_MAPPER,
 	SubstitutionRange,
 	SuggestionType,
 	thread_resolvable,
@@ -42,6 +41,43 @@ export function rangePostProcess(
 	}
 }
 
+/**
+ * `range`'s content in this block, `text`, rendered. `side` is the side of a substitution the text is on.
+ * @remark `SubstitutionRange.postprocess` shows text it gets alone as the new side when `left` is true.
+ */
+function renderPiece(
+	app: App,
+	range: CriticMarkupRange,
+	text: string,
+	previewMode: PreviewMode,
+	tag: keyof HTMLElementTagNameMap,
+	side?: "old" | "new",
+) {
+	return rangePostProcess(app, range, false, previewMode, tag, side === undefined ? null : side === "new", text);
+}
+
+/** Like `renderPiece`, as spans; a substitution's text that starts on the old side is split at its `~>`. */
+function renderPieces(
+	app: App,
+	range: CriticMarkupRange,
+	text: string,
+	previewMode: PreviewMode,
+	side?: "old" | "new",
+): (HTMLElement | string)[] {
+	const middle = side === "old" ? text.indexOf(CM_All_Brackets[SuggestionType.SUBSTITUTION][1]) : -1;
+	if (middle === -1) return [renderPiece(app, range, text, previewMode, "span", side)];
+	return [
+		renderPiece(app, range, text.slice(0, middle), previewMode, "span", "old"),
+		renderPiece(app, range, text.slice(middle + 2), previewMode, "span", "new"),
+	];
+}
+
+// EXPL: The block tags around a block's text, as Obsidian renders them (`<p>`, `<li>`, `<h2>`, ...). Inline tags such as
+//       `<strong>` are part of the text.
+const BLOCK_TAG = "(?:p|li|ul|ol|h[1-6]|blockquote|div|table|thead|tbody|tr|th|td)";
+const BLOCK_OPENERS = new RegExp(`^(?:<${BLOCK_TAG}\\b[^>]*>)*`);
+const BLOCK_CLOSERS = new RegExp(`(?:</${BLOCK_TAG}>)*$`);
+
 // EXPL: Each <pre> element is wrapped in private-use sentinels, found by its real tags (before decoding, text reading
 //       "<pre>" is still `&lt;pre&gt;`), so its contents can be blanked for the parse: they are code, not markup.
 const SENTINEL = /[\uE000\uE001]/g;
@@ -64,6 +100,7 @@ export async function postProcess(el: HTMLElement, ctx: MarkdownPostProcessorCon
 
 	let ranges_in_range: CriticMarkupRange[] | null = null;
 	let start_char: number | null = null, end_char: number | null = null;
+	let lines_text: string | null = null;
 
 	// Undo HTML encoding of specific characters
 	let element_contents = decodeHTML(markCodeBlocks(elementHTML(el)), DecodingMode.Strict);
@@ -79,6 +116,7 @@ export async function postProcess(el: HTMLElement, ctx: MarkdownPostProcessorCon
 
 		const lines = ctx.getSectionInfo(el);
 		if (lines) {
+			lines_text = lines.text;
 			const all_ranges = getRangesInText(lines.text, plugin.settings);
 
 			// We have access to the endlines, so we can determine which range(s) the element belongs to
@@ -134,15 +172,13 @@ export async function postProcess(el: HTMLElement, ctx: MarkdownPostProcessorCon
 							element_contents.substring(first_bracket + 3);
 					}
 
-					// FIXME: Unwrap is still the issue: find when to remove brackets correctly
-					const new_el = rangePostProcess(
+					const new_el = renderPiece(
 						plugin.app,
 						range,
-						false,
+						element_contents,
 						preview_mode,
 						"div",
-						left,
-						element_contents,
+						left === null ? undefined : left ? "old" : "new",
 					);
 					el.empty();
 					if (typeof new_el === "string")
@@ -168,9 +204,52 @@ export async function postProcess(el: HTMLElement, ctx: MarkdownPostProcessorCon
 
 	// Part of the block is one or more CriticMarkup ranges
 
-	const masked = element_contents.replace(/\uE000([^\uE001]*)\uE001/g, (_, code: string) => code.replace(/[^\n]/g, " "));
+	const masked_all = element_contents.replace(/\uE000([^\uE001]*)\uE001/g, (_, code: string) =>
+		code.replace(/[^\n]/g, " ")
+	);
 	element_contents = element_contents.replace(SENTINEL, "");
-	const element_ranges = getRangesInText(element_contents, plugin.settings, true, masked.replace(SENTINEL, ""));
+	const masked_contents = masked_all.replace(SENTINEL, "");
+
+	// EXPL: A range can start in an earlier block or end in a later one (a blank line inside it). Its piece here is cut
+	//       out of the block's HTML at its own bracket, between the block's opening and closing tags. The ranges
+	//       wholly inside the block are parsed from what lies between those pieces.
+	const lead = BLOCK_OPENERS.exec(element_contents)![0].length;
+	const trail = element_contents.length - BLOCK_CLOSERS.exec(element_contents)![0].length;
+	const source = lines_text ?? "";
+	const continued = start_char === null ? undefined : ranges_in_range?.find(r => r.from < start_char);
+	const continues = end_char === null ?
+		undefined :
+		ranges_in_range?.findLast(r => r.to > end_char && r.from >= start_char!);
+
+	const head: (HTMLElement | string)[] = [element_contents.slice(0, lead)];
+	const tail: (HTMLElement | string)[] = [element_contents.slice(trail)];
+	let from = lead, to = trail;
+
+	if (continued) {
+		const closer = continued.to > end_char! ? -1 : element_contents.indexOf(CM_All_Brackets[continued.type].at(-1)!, lead);
+		const content_end = closer === -1 ? trail : closer;
+		const side = continued.type !== SuggestionType.SUBSTITUTION ?
+			undefined :
+			(continued as SubstitutionRange).middle >= start_char! ?
+			"old" :
+			"new";
+		head.push(...renderPieces(plugin.app, continued, element_contents.slice(lead, content_end), preview_mode, side));
+		from = closer === -1 ? trail : closer + 3;
+		const meta = continued.meta?.syntax === "attributes" ? source.slice(continued.meta.from, continued.meta.to) : "";
+		if (meta && element_contents.startsWith(meta, from)) from += meta.length;
+	}
+	if (continues && continues !== continued) {
+		const opener = element_contents.lastIndexOf(CM_All_Brackets[continues.type][0], trail);
+		let content_start = opener + 3;
+		const meta = continues.meta?.syntax === "legacy" ? source.slice(continues.from + 3, continues.meta.to) : "";
+		if (meta && element_contents.startsWith(meta, content_start)) content_start += meta.length;
+		const side = continues.type === SuggestionType.SUBSTITUTION ? "old" : undefined;
+		tail.unshift(...renderPieces(plugin.app, continues, element_contents.slice(content_start, trail), preview_mode, side));
+		to = opener;
+	}
+
+	const middle = element_contents.slice(from, to);
+	const element_ranges = getRangesInText(middle, plugin.settings, true, masked_contents.slice(from, to));
 
 	// If markup exists in heading or similar, the text might get duplicated into a data-... field
 	// Fix: if two duplicate ranges adjacent to each other, remove the former
@@ -183,77 +262,16 @@ export async function postProcess(el: HTMLElement, ctx: MarkdownPostProcessorCon
 	}
 
 	// No range syntax found in element, and no context was provided to determine whether the element is even part of a noe
-	if (!element_ranges.length && !ranges_in_range?.length) return;
+	if (!element_ranges.length && !continued && !continues) return;
 
 	let previous_start = 0;
-	const new_element: (HTMLElement | string)[] = [];
-
-	// Case where range was opened in earlier block, and closed in current block
-	// Parser on element contents will not register the end bracket as a valid range, so we need to manually construct the range
-	let missing_range: CriticMarkupRange | null = null;
-	let left_outside: boolean | null = null;
-	let right_outside: boolean | null = null;
-	if (ranges_in_range !== null && element_ranges.length !== ranges_in_range.length) {
-		// ..._outside means that range in given direction was not completed with bracket within the block
-		left_outside = start_char! > ranges_in_range[0].from;
-		right_outside = end_char! < ranges_in_range.at(-1)!.to;
-		missing_range = right_outside ? ranges_in_range.at(-1)! : ranges_in_range[0];
-	}
-
-	// CASE 1: A ~> B SUBSTITUTION where {~~ and ~~} exist in different blocks
-	if (missing_range && left_outside && right_outside && missing_range.type === SuggestionType.SUBSTITUTION) {
-		const missing_range_middle = element_contents.indexOf(CM_All_Brackets[SuggestionType.SUBSTITUTION][1]);
-		const TempRange = new SubstitutionRange(-Infinity, missing_range_middle, Infinity, element_contents);
-		el.append(sanitizeHTMLToDom(rangePostProcess(plugin.app, TempRange, true, preview_mode, "span") as string));
-		return;
-	}
-
-	// CASE 2: Range for which the start bracket exists in a previous block
-	if (missing_range && !right_outside) {
-		const missing_range_end = element_contents.indexOf(CM_All_Brackets[missing_range.type].at(-1)!) + 3;
-
-		let TempRange: CriticMarkupRange;
-		if (missing_range.type === SuggestionType.SUBSTITUTION) {
-			const missing_range_middle = element_contents.indexOf(CM_All_Brackets[SuggestionType.SUBSTITUTION][1]);
-			TempRange = new SubstitutionRange(
-				-Infinity,
-				missing_range_middle === -1 ? -Infinity : missing_range_middle,
-				missing_range_end,
-				element_contents,
-			);
-		} else {
-			TempRange = new RANGE_PROTOTYPE_MAPPER[missing_range.type](-Infinity, missing_range_end, element_contents);
-		}
-		new_element.push(rangePostProcess(plugin.app, TempRange, true, preview_mode, "span"));
-		previous_start = TempRange.to;
-	}
-
-	// DEFAULT: Ranges get processed as normal (ranges which exists completely within the block)
+	const new_element: (HTMLElement | string)[] = [...head];
 	for (const range of element_ranges) {
-		new_element.push(element_contents.slice(previous_start, range.from));
+		new_element.push(middle.slice(previous_start, range.from));
 		new_element.push(rangePostProcess(plugin.app, range, true, preview_mode, "span"));
 		previous_start = range.to;
 	}
-
-	// CASE 3: Range for which the end bracket exists in a later block
-	if (missing_range && right_outside) {
-		const missing_range_start = element_contents.lastIndexOf(CM_All_Brackets[missing_range.type][0]);
-
-		let TempRange: CriticMarkupRange;
-		if (missing_range.type === SuggestionType.SUBSTITUTION)
-			TempRange = new SubstitutionRange(0, Infinity, Infinity, element_contents.slice(missing_range_start, -4));
-		else {
-			TempRange = new RANGE_PROTOTYPE_MAPPER[missing_range.type](
-				0,
-				Infinity,
-				element_contents.slice(missing_range_start, -4),
-			);
-		}
-		new_element.push(element_contents.slice(previous_start, missing_range_start));
-		new_element.push(rangePostProcess(plugin.app, TempRange, true, plugin.settings.default_preview_mode, "span"));
-		previous_start = Infinity;
-	}
-	new_element.push(element_contents.slice(previous_start));
+	new_element.push(middle.slice(previous_start), ...tail);
 
 	el.empty();
 	const to_reinsert: HTMLElement[] = [];
