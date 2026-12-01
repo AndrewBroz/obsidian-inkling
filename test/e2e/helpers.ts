@@ -221,8 +221,7 @@ async function paneWidth(): Promise<number> {
 
 /**
  * Narrows the active note's pane to `width` inside its padding by opening the right sidebar at the width that leaves,
- * and returns the pane's width. The window keeps its size: after a window resize, pointer moves sometimes didn't reach
- * the page (nothing in it was `:hover`).
+ * and returns the pane's width. The window keeps its size: resizing it sometimes undid a spec's hover (see `approach`).
  */
 export async function setPaneWidth(width: number): Promise<number> {
 	await browser.executeObsidian(({ app }) => app.workspace.rightSplit.expand());
@@ -239,6 +238,22 @@ export async function setPaneWidth(width: number): Promise<number> {
 	}
 	return paneWidth();
 }
+
+export const pointer = () => browser.action("pointer", { parameters: { pointerType: "mouse" } });
+
+/**
+ * Moves the pointer to the point by way of the pixel to its left, so the page sees a move there even if the pointer is
+ * there already. Chain a press on it to press where the pointer hovers.
+ *
+ * EXPL: The test window can lie under the real cursor (it fills a laptop screen). Moving that cursor, or a window
+ *       opening, closing or resizing over the test window, sends the page a mouse move from where the cursor is, which
+ *       undoes a hover a spec set up: controls that show near the pointer hid again (comment-column-hover failed about
+ *       1 run in 3). A spec that needs a hover moves the pointer again right before it relies on it.
+ */
+export const approach = (x: number, y: number) =>
+	pointer()
+		.move({ x: Math.round(x) - 1, y: Math.round(y), origin: "viewport" })
+		.move({ x: Math.round(x), y: Math.round(y), origin: "viewport" });
 
 /** The first element matching `selector` whose text is `text`, or undefined. */
 export async function elementWithText(selector: string, text: string): Promise<WebdriverIO.Element | undefined> {
