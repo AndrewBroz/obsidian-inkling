@@ -1,4 +1,6 @@
 import { browser } from "@wdio/globals";
+import { it } from "mocha";
+import { env } from "node:process";
 import { obsidianPage } from "wdio-obsidian-service";
 
 export const PLUGIN_ID = "inkling-markup";
@@ -204,8 +206,11 @@ export async function resizeWindow(width: number, height: number): Promise<numbe
 	// EXPL: A window manager that ignores the request (a tiling one, as in CI before windows were set to float) would
 	//       otherwise make a size-dependent spec fail with a misleading assertion. A window capped by the screen is
 	//       smaller than asked, which is fine; one that stayed wider than asked is not.
-	if (outer > width + 2)
-		throw new Error(`resizeWindow: asked for ${width}px wide, the window stayed ${outer}px (window manager ignored it?)`);
+	if (outer > width + 2) {
+		throw new Error(
+			`resizeWindow: asked for ${width}px wide, the window stayed ${outer}px (window manager ignored it?)`,
+		);
+	}
 	return browser.execute(() => window.innerWidth);
 }
 
@@ -221,4 +226,15 @@ export async function toggleSuggestMode(on = true) {
 	await runCommand("suggest-mode");
 	await browser.$(`${ACTIVE_LEAF} .view-header [aria-label^="Current mode: ${on ? "suggesting" : "editing"}"]`)
 		.waitForExist({ timeoutMsg: `the note did not switch to ${on ? "Suggest" : "Editing"} mode` });
+}
+
+/**
+ * `it` for a test of a bug listed in docs/backlog.md that is not fixed yet. It is skipped unless E2E_KNOWN_BUGS is set,
+ * and its title names the bug. Without a bug it is plain `it`.
+ */
+export function itUnlessKnownBug(bug?: string) {
+	return (title: string, fn: Mocha.AsyncFunc) => {
+		if (!bug) return it(title, fn);
+		return (env.E2E_KNOWN_BUGS ? it : it.skip)(`${title} (known bug: ${bug})`, fn);
+	};
 }
