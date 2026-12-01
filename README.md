@@ -71,6 +71,9 @@ The editor toggle (status bar / note header) cycles through three modes:
 | **Suggesting** | Edits are converted into suggestion ranges instead of changing the text directly                  |
 | **Commenting** | Document edits are blocked (with feedback); comments and replies still work                       |
 
+A change that reaches an open note from outside the editor (Sync, another app, or a plugin that writes the file) is
+applied as it arrives, in every mode: it is not tracked as a suggestion or blocked.
+
 Upstream Commentator also had a "Regular" mode that installed no protection at all, so ordinary typing
 could corrupt a note's markup (backspacing `{++` into `{+`, deleting half of a range). It has been
 removed. Its one interesting property, seeing the raw brackets and metadata of the range under the cursor, is

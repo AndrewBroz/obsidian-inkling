@@ -6,7 +6,6 @@ import { editorEditorField, editorInfoField } from "obsidian";
 import { DEFAULT_SETTINGS } from "../src/constants";
 import { bracketMatcher } from "../src/editor/uix/extensions/bracket-matcher";
 import { editMode } from "../src/editor/uix/extensions/editing-modes";
-import { rangeCorrecter } from "../src/editor/uix/extensions/range-correcter";
 import { createRangeState } from "./helpers";
 
 // EXPL: Inside a fenced code block (its content or a fence line) every keystroke does what it does without Inkling:
@@ -114,12 +113,4 @@ describe("Editing mode applies edits in a code block as typed", () => {
 		);
 		view.destroy();
 	});
-});
-
-test("leaving a highlight that spans a code block leaves the code's blank lines alone", () => {
-	const doc = "{==a\n```\nx\n\ny\n```\nb==} after";
-	const state = createRangeState(doc, { add_metadata: false }, [rangeCorrecter])
-		.update({ selection: EditorSelection.cursor(2) }).state;
-	const tr = state.update({ selection: EditorSelection.cursor(doc.length), userEvent: "select" });
-	expect(tr.state.doc.toString()).toBe(doc);
 });

@@ -38,7 +38,7 @@ import {
 	diffGutterCompartment,
 	diffGutterHideEmptyAnnotation,
 } from "./editor/renderers/gutters";
-import { focusRenderer, livepreviewRenderer, markupFocusState } from "./editor/renderers/live-preview";
+import { focusRenderer, livepreviewRenderer, markdownReset, markupFocusState } from "./editor/renderers/live-preview";
 import { postProcess, postProcessorRerender, postProcessorUpdate } from "./editor/renderers/post-process";
 import {
 	type MetadataStatusBarButton,
@@ -57,7 +57,6 @@ import {
 	focusAnnotation,
 	getEditMode,
 	providePluginSettingsExtension,
-	rangeCorrecter,
 } from "./editor/uix/extensions";
 import { resolveFrontmatterMode } from "./editor/uix/frontmatter-mode";
 import { editModeHeaderButton, type HeaderButton, previewModeHeaderButton } from "./editor/view-header";
@@ -77,6 +76,7 @@ import {
 	DATABASE_VERSION,
 	DEFAULT_SETTINGS,
 	disableDiffGutterOnce,
+	dropRemovedSettings,
 	enableRemoveOnResolveOnce,
 	REQUIRES_DATABASE_REINDEX,
 	REQUIRES_EDITOR_RELOAD,
@@ -194,6 +194,7 @@ export default class CommentatorPlugin extends Plugin {
 			this.editorExtensions.push(
 				Prec.low(livepreviewRenderer(this.settings)),
 			);
+			this.editorExtensions.push(markdownReset);
 		}
 
 		// TODO: Rerender gutter on Ctrl+Scroll
@@ -205,8 +206,6 @@ export default class CommentatorPlugin extends Plugin {
 
 		if (this.settings.tag_completion)
 			this.editorExtensions.push(bracketMatcher);
-		if (this.settings.tag_correcter)
-			this.editorExtensions.push(rangeCorrecter);
 
 		this.editorExtensions.push(providePluginSettingsExtension(this));
 		this.editorExtensions.push(EditorView.domEventHandlers({
@@ -495,6 +494,9 @@ export default class CommentatorPlugin extends Plugin {
 				this.app.workspace.onLayoutReady(() => new Notice(ATTRIBUTES_SWITCH_NOTICE, 0));
 			}
 		}
+
+		if (dropRemovedSettings(this.settings))
+			save = true;
 
 		// EXPL: Settings imported from a pre-rename plugin id exist only in memory until saved here;
 		//       the legacy data.json disappears once the old copy is uninstalled (plugin-id.ts).

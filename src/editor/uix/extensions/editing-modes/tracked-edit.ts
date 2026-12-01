@@ -19,11 +19,16 @@ export const pluginEditAnnotation = Annotation.define<boolean>();
  * "move". Adding "move" to the other two would have fixed today's symptom and left the mechanism --
  * a fourth copy would be the next bug.
  *
- * So: anything we do not recognise is TRACKED, not exempted. Only these four things are exempt.
+ * So: anything we do not recognise is TRACKED, not exempted. Only these five things are exempt.
+ *
+ * `set` is Obsidian loading a change to the file into the open editor: from Sync or another app, or a
+ * plugin's `vault.process`/`modify`. That change was made to the file, not typed here. Edits through the
+ * editor API (`setValue`, `replaceRange`) carry no user event and stay tracked.
  */
 export function is_exempt_from_tracking(tr: Transaction): boolean {
 	return tr.isUserEvent("undo") ||
 		tr.isUserEvent("redo") ||
+		tr.isUserEvent("set") ||
 		tr.annotation(Transaction.remote) === true ||
 		tr.annotation(pluginEditAnnotation) === true;
 }
