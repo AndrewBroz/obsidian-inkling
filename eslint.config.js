@@ -16,6 +16,10 @@ import tseslint from "typescript-eslint";
 const TS_FILES = "**/*.{ts,cts,mts,tsx}";
 const ALL_SCRIPT_FILES = "**/*.{ts,cts,mts,tsx,js,cjs,mjs,jsx}";
 const ROOT_CONFIG_FILES = ["eslint.config.js", "jest.config.cjs"];
+// EXPL: One TypeScript project service serves every block in a run, created with the options of whichever file is
+//       linted first. Every block that uses it gets these same options, or the root config files are sometimes "not
+//       found by the project service", depending on the order files are linted in.
+const PROJECT_SERVICE = { allowDefaultProject: ROOT_CONFIG_FILES };
 const SHIPPED_SOURCE = ["src/**/*.ts", "src/**/*.svelte"];
 
 /**
@@ -111,7 +115,7 @@ export default defineConfig([
 		files: ["**/*.ts", "**/*.svelte"],
 		languageOptions: {
 			parserOptions: {
-				projectService: true,
+				projectService: PROJECT_SERVICE,
 				tsconfigRootDir: import.meta.dirname,
 				extraFileExtensions: [".svelte"],
 			},
@@ -125,7 +129,7 @@ export default defineConfig([
 		extends: [tseslint.configs.recommendedTypeChecked],
 		languageOptions: {
 			parserOptions: {
-				projectService: { allowDefaultProject: ROOT_CONFIG_FILES },
+				projectService: PROJECT_SERVICE,
 				tsconfigRootDir: import.meta.dirname,
 			},
 		},

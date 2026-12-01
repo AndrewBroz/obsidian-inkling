@@ -1,9 +1,30 @@
-// EXPL: Exclude annotation gutter width from the line width setting, if enabled
-// EXPL: The gutter's margin as well as its width (annotation-gutter.ts sets both variables together). Without the
-//       margin the text column came out 24px narrower than the readable line width whenever the gutter was showing,
-//       so the note rewrapped when a draft opened the gutter in a note with no comments yet.
-.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer {
-  max-width: calc(var(--file-line-width) + var(--cmtr-anno-gutter-width, 0px) + var(--cmtr-anno-gutter-margin, 0px));
+// EXPL: With readable line length on, the text stays centred in the pane and the comment column sits against the pane's
+//       right edge. Where the column doesn't fit in the right margin, the text moves left by as much as it needs.
+//       `--cmtr-anno-gutter-space` is the column's width and the margin before it, 0 while it is folded or empty
+//       (annotation-gutter.ts setGutterWidth). Percentages are of the scroller's width inside its padding.
+//       The margin transitions with the column's width (400ms below), so the text slides as the column folds.
+.markdown-source-view.mod-cm6.is-readable-line-width
+  .cm-sizer:has(> .cm-contentContainer > .cm-gutters > .cmtr-anno-gutter:not(.is-minimal)) {
+  max-width: none;
+  margin-inline-start: max(
+    0px,
+    min(
+      (100% - var(--file-line-width)) / 2,
+      100% - var(--file-line-width) - var(--cmtr-anno-gutter-space, 0px)
+    )
+  );
+  margin-inline-end: 0;
+  transition: margin-inline-start var(--cmtr-anno-gutter-text-duration, 400ms) ease-in-out;
+
+  // EXPL: The title, properties and backlinks keep to the text's width, and clear of the column.
+  > :not(.cm-contentContainer) {
+    max-width: min(var(--file-line-width), 100% - var(--cmtr-anno-gutter-space, 0px));
+  }
+}
+
+// EXPL: Puts the room left over between the text and the column, so the column sits at the right edge.
+.cm-contentContainer:has(> .cm-gutters > .cmtr-anno-gutter:not(.is-minimal)) > .cm-content {
+  margin-inline-end: auto;
 }
 
 // EXPL: Minimal (9.1.4) sets `.cm-gutters { position: absolute !important }` on every gutter container, to hang line
@@ -24,19 +45,30 @@
   inset-inline-end: var(--file-margins-x, var(--size-4-8));
 }
 
-// EXPL: Transitions with the gutter's width (400ms below), so the text widens and narrows as the column folds. The
-//       column's inset counts only while it takes room (`--cmtr-anno-gutter-open`, 1 or 0): folded, the text has its
-//       full width back.
-.cm-contentContainer:has(> .cm-gutters > .cmtr-anno-gutter.is-minimal) > .cm-content {
-  margin-inline-end: calc(
+// EXPL: Keeps the text clear of the out-of-flow column: a right margin on the sizer, so the title and properties move
+//       with the text. The column's inset counts only while it takes room (`--cmtr-anno-gutter-open`, 1 or 0).
+//       Transitions with the column's width (400ms below), so the text follows the column as it folds.
+.markdown-source-view.mod-cm6 .cm-sizer:has(> .cm-contentContainer > .cm-gutters > .cmtr-anno-gutter.is-minimal) {
+  --cmtr-anno-gutter-room: calc(
     var(--cmtr-anno-gutter-space, 0px) + var(--cmtr-anno-gutter-open, 0) * var(--file-margins-x, var(--size-4-8))
   );
-  transition: margin-inline-end 400ms ease-in-out;
-  // EXPL: CodeMirror's base theme has `.cm-content { flex-shrink: 0 }` and Minimal sets `width: 100%`, so in a narrow
-  //       pane the margin above pushed the content out past the column instead of narrowing it, and the column sat on
-  //       the text (seen in the sandbox: a peeked column at x 568–868 over lines reaching x 867).
-  flex-shrink: 1;
+  margin-inline-end: var(--cmtr-anno-gutter-room);
+  transition: margin-inline-end var(--cmtr-anno-gutter-text-duration, 400ms) ease-in-out;
+  // EXPL: Lets the margin narrow the sizer in a narrow pane, instead of the sizer keeping its content's width and
+  //       running under the column.
   min-width: 0;
+}
+
+// EXPL: With readable line length on, Minimal centres each line (`--line-width` wide) in the sizer. The margin is then
+//       only what keeps a centred line clear of the column: none while the right margin has room for it, and never
+//       more than the column's room, which a pane too narrow for a whole line gets. Percentages are of the scroller's
+//       width.
+.markdown-source-view.mod-cm6.is-readable-line-width
+  .cm-sizer:has(> .cm-contentContainer > .cm-gutters > .cmtr-anno-gutter.is-minimal) {
+  margin-inline-end: max(
+    0px,
+    min(var(--cmtr-anno-gutter-room), var(--line-width) - 100% + 2 * var(--cmtr-anno-gutter-room))
+  );
 }
 
 // Removes additional padding to the right of the gutter
@@ -52,6 +84,11 @@
 
 .cmtr-anno-gutter-resizing .cmtr-anno-gutter {
   transition: width 50ms ease-out;
+}
+
+// EXPL: How long the text takes to follow the column (the transitions above). Set on `.cm-editor`.
+.cmtr-anno-gutter-resizing {
+  --cmtr-anno-gutter-text-duration: 50ms;
 }
 
 .cmtr-anno-gutter-resizing .cmtr-anno-gutter-button {
@@ -580,7 +617,10 @@
 //       beat every transition above, which is also why it comes last.
 .cmtr-anno-gutter-instant .cmtr-anno-gutter,
 .cmtr-anno-gutter-instant .cmtr-anno-gutter-button,
-.cmtr-anno-gutter-instant .cmtr-anno-gutter-button .cmtr-anno-gutter-fold,
-.cmtr-anno-gutter-instant .cm-contentContainer:has(> .cm-gutters > .cmtr-anno-gutter.is-minimal) > .cm-content {
+.cmtr-anno-gutter-instant .cmtr-anno-gutter-button .cmtr-anno-gutter-fold {
   transition: none;
+}
+
+.cmtr-anno-gutter-instant {
+  --cmtr-anno-gutter-text-duration: 0s;
 }

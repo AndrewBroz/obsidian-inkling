@@ -209,6 +209,37 @@ export async function resizeWindow(width: number, height: number): Promise<numbe
 	return browser.execute(() => window.innerWidth);
 }
 
+/** The active note's scroller width inside its padding: the width the text and the comment column share. */
+async function paneWidth(): Promise<number> {
+	return browser.execute((editor: string) => {
+		const scroller = document.querySelector<HTMLElement>(`${editor} .cm-scroller`);
+		if (!scroller) throw new Error("no scroller");
+		const style = getComputedStyle(scroller);
+		return scroller.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+	}, ACTIVE_EDITOR);
+}
+
+/**
+ * Narrows the active note's pane to `width` inside its padding by opening the right sidebar at the width that leaves,
+ * and returns the pane's width. The window keeps its size: after a window resize, pointer moves sometimes didn't reach
+ * the page (nothing in it was `:hover`).
+ */
+export async function setPaneWidth(width: number): Promise<number> {
+	await browser.executeObsidian(({ app }) => app.workspace.rightSplit.expand());
+	await settle(300);
+	for (let i = 0; i < 3; i++) {
+		const pane = await paneWidth();
+		if (Math.abs(pane - width) < 1) return pane;
+		await browser.executeObsidian(({ app }, delta) => {
+			const split = app.workspace.rightSplit;
+			if (!("setSize" in split)) throw new Error("the right sidebar is a mobile drawer");
+			split.setSize(split.containerEl.getBoundingClientRect().width + delta);
+		}, pane - width);
+		await settle(300);
+	}
+	return paneWidth();
+}
+
 /** The first element matching `selector` whose text is `text`, or undefined. */
 export async function elementWithText(selector: string, text: string): Promise<WebdriverIO.Element | undefined> {
 	for (const element of await browser.$$(selector).getElements())
