@@ -124,6 +124,13 @@ DEFAULT: hidden
   position: sticky;
 }
 
+// EXPL: Inkling's gutters sit beside `.cm-content` in Obsidian's `.cm-contentContainer`, a flex row, with CodeMirror's
+//       content height as their min-height. Stretched to them, `.cm-content` kept that height when its lines got
+//       shorter, so CodeMirror never measured the lines again (GutterView in base.ts).
+.cm-contentContainer:has(> .cm-gutters > :is(.cmtr-anno-gutter, .cmtr-diff-gutter)) > .cm-content {
+  align-self: flex-start;
+}
+
 .cmtr-gutter-spacer {
   visibility: hidden;
   pointer-events: none;
