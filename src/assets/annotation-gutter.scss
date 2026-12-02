@@ -149,8 +149,10 @@
 
 // EXPL: The selected card is drawn as Obsidian draws a popover being edited: a 2px edge in the focus border colour (the
 //       border and a 1px ring outside it), and the popover's `--shadow-s`. Neutral, so it reads the same on every kind
-//       of card. Two classes, to win over `:hover` above.
-.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-highlight {
+//       of card. The draft card (pending-marker.ts) is being written, so it takes the same edge. Two classes, to win
+//       over `:hover` above.
+.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-highlight,
+.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-pending {
   border-color: var(--background-modifier-border-focus);
   box-shadow:
     0 0 0 1px var(--background-modifier-border-focus),
@@ -252,10 +254,12 @@
   }
 }
 
+// EXPL: `--text-warning` mixed toward the text colour, as the suggestion colours are (main.scss): alone it reads at
+//       2.95:1 in the default light theme. Sized as the author and date row is.
 .cmtr-code-quote-changed {
   margin-block-start: 0.2em;
-  color: var(--text-warning);
-  font-size: var(--font-ui-smaller);
+  color: color-mix(in oklch, var(--text-warning) 60%, var(--text-normal));
+  font-size: var(--font-smaller);
 }
 
 // EXPL: The author and time row (`createMetadataInfoElement`), which stays in view while a long entry scrolls. It paints
