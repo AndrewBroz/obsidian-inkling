@@ -49,24 +49,11 @@
 //       reproduction that put both marks in one RangeSet — where containment decides nesting. That is
 //       not how the real system composes them, and the result was that selection stopped doing
 //       anything at all. Both forms, always.
-// EXPL: Selection changes the WEIGHT of a mark, never its presence or its kind. A suggestion is
-//       always underlined/struck through (thin), and the one you have selected is the same mark drawn
-//       heavy. Google Docs does exactly this, and it is the only version that survives contact with a
-//       real document: the marks stay legible at a glance when nothing is selected, and the selected
-//       one is unmistakable without the text jumping around.
-//
-//       What was here before got both halves wrong:
-//         - An addition carried NO decoration at rest — only green COLOUR — so a 3px underline
-//           appeared out of nothing on focus. Colour alone is also the one cue a red/green colour
-//           deficiency cannot resolve, which left additions and deletions indistinguishable at rest.
-//         - A focused deletion switched to DASHED, and dashed reads lighter and more provisional than
-//           solid — so SELECTING a deletion actually de-emphasised it. Exactly backwards. (Both bugs
-//           were invisible until 0.9.3 made these selectors match anything at all.)
-//
-//       Only `text-decoration-thickness` changes between the two states, so the mark's kind, colour,
-//       and position are identical and nothing reflows.
+// EXPL: Selecting a suggestion makes its line heavier: 1px at rest, 2px when selected. Its kind, colour and position stay
+//       the same, so nothing reflows. Lines run through descenders (`skip-ink: none`), so a selected underline stays
+//       one stroke.
 .cmtr-addition {
-  color: var(--addition-color);
+  color: var(--addition-text-color);
   text-decoration: underline solid var(--addition-color);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
@@ -77,15 +64,20 @@
   text-decoration-thickness: 1px;
 }
 
-// EXPL: `:has()` covers the descendant nesting (the usual one) and the descendant selectors cover the
-//       ancestor nesting. Thickness must be set on the element that OWNS the decoration — the type
-//       span — which is why the `:has()` form targets the parent rather than the focused child: a
-//       child cannot thicken a line its parent drew.
+// EXPL: `:has()` covers the descendant nesting and the descendant selectors the ancestor one. The thickness goes on the
+//       type span, which owns the line.
 .cmtr-focused .cmtr-addition,
 .cmtr-focused .cmtr-deletion,
 .cmtr-addition:has(.cmtr-focused),
 .cmtr-deletion:has(.cmtr-focused) {
-  text-decoration-thickness: 3px;
+  text-decoration-thickness: 2px;
+  text-decoration-skip-ink: none;
+}
+
+// EXPL: Selected text paints its decorations in the selection's text colour, so added text keeps its own colour there.
+.cmtr-addition::selection,
+.cmtr-addition ::selection {
+  color: var(--addition-text-color);
 }
 
 // EXPL: A suggestion that happens to carry comments is still just a suggestion — its appearance must
@@ -98,30 +90,19 @@
 .cmtr-has-reply {
 }
 
-// EXPL: Pale at rest, full strength when selected. `--highlight-color` is a diluted wash and
-//       `--highlight-color-alt` is Obsidian's full `--text-highlight-bg` (see main.scss).
-//
-//       Selection is expressed on the SAME element (`.cmtr-highlight`), just with a different value,
-//       so the two states can never composite on top of one another. Both colours are translucent,
-//       so any arrangement that paints them on two nested elements STACKS them into something darker
-//       than either — which is exactly the "highlights are additive, and go solid after a few clicks"
-//       bug. One painter, one layer, by construction.
-// EXPL: No border-radius. A highlight is a MARK ON TEXT, not a chip or a badge, and it has to survive
-//       being split: a highlight that wraps across a line break renders as several boxes, and rounding
-//       every one of them puts stray rounded caps mid-word at each wrap point. Squared edges also let
-//       adjacent highlights read as one continuous mark instead of a row of pills. Google Docs draws
-//       it square for the same reasons.
+// EXPL: A highlight is Obsidian's own highlight colour. Selected, it keeps that colour and gains a 2px line at its foot,
+//       so a text selection over it blends with the resting colour only. The line is an inset shadow, not an
+//       underline: selected text would repaint an underline in the selection's text colour.
+// EXPL: No border-radius: a highlight that wraps renders as several boxes, and rounded ends would cap each one mid-word.
 .cmtr-highlight {
   background-color: var(--highlight-color);
-  transition: background-color 120ms ease-in-out;
+  transition: box-shadow 120ms ease-in-out;
 }
 
-// EXPL: Both nestings, as above. The colour is always set on `.cmtr-highlight` itself — never on the
-//       focused child — so exactly one element paints, and the two translucent values can never
-//       composite into the "additive highlight" bug.
+// EXPL: Both nestings, as above. Only `.cmtr-highlight` paints, so two translucent layers never stack.
 .cmtr-focused .cmtr-highlight,
 .cmtr-highlight:has(.cmtr-focused) {
-  background-color: var(--highlight-color-alt);
+  box-shadow: inset 0 -2px 0 var(--highlight-line-color);
 }
 
 // EXPL: Defence in depth against the additive bug, independent of WHY a second layer appears.
@@ -359,12 +340,12 @@ span.cm-strikethrough:has([data-type="cmtr-substitution"]) {
 //        Comments on code
 // ================================================
 
-// EXPL: What a focused comment on code (or its draft) is about: the quoted code highlighted, the same colour as a
-//       selected highlight, or the whole block outlined, fence lines included. `inset` box-shadows draw the outline
-//       inside each line so it neither shifts the text nor is clipped by the line's neighbours.
+// EXPL: What a focused comment on code (or its draft) is about: the quoted code, marked as a selected highlight is, or
+//       the whole block outlined, fence lines included. `inset` box-shadows draw the outline inside each line so it
+//       neither shifts the text nor is clipped by the line's neighbours.
 .cmtr-code-quote-focus {
-  background-color: var(--highlight-color-alt);
-  border-radius: 2px;
+  background-color: var(--highlight-color);
+  box-shadow: inset 0 -2px 0 var(--highlight-line-color);
 }
 
 .cm-line.cmtr-code-block-focus {

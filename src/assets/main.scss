@@ -9,101 +9,22 @@
 @use "annotation-gutter";
 @use "diff-gutter";
 
-.theme-light {
-  --addition-color: var(--color-green);
-  --addition-color-alt: color-mix(
-    in srgb-linear,
-    var(--addition-color),
-    black 15%
-  );
-
-  --deletion-color: var(--color-red);
-  --deletion-color-alt: color-mix(
-    in srgb-linear,
-    var(--deletion-color),
-    black 15%
-  );
-
-  --substitution-color: var(--color-orange);
-  --substitution-color-alt: color-mix(
-    in srgb-linear,
-    var(--substitution-color),
-    black 15%
-  );
-
-  // EXPL: An anchored highlight is READ far more often than it is selected, so at rest it should sit
-  //       quietly under the text — a wash, not a marker pen. The selected state is the marker pen.
-  //
-  //       Obsidian 1.x renamed `--text-highlight-bg` to `--highlight-background` (already ~30% alpha), and an
-  //       undefined variable made both tokens invalid, so highlights painted nothing. The rest state is now
-  //       Obsidian's own highlight colour, the same as a native `==highlight==`; the old 62% dilution of the
-  //       new, already pale variable would be close to invisible. The selected
-  //       state goes the other way: mixing toward black both DARKENS the hue and, because black is
-  //       opaque, raises the alpha — so it reads as a deliberate, saturated mark rather than a
-  //       slightly stronger wash. Darkening alone would not do it: the original tokens were
-  //       base + base-darkened-15%, and darkening a ~0.4-alpha colour barely moves the composite,
-  //       which is exactly why the two states used to be indistinguishable.
-  --highlight-color: var(--highlight-background, var(--text-highlight-bg));
-  --highlight-color-alt: color-mix(
-    in srgb,
-    var(--highlight-background, var(--text-highlight-bg)),
-    black 18%
-  );
-
-  --comment-color: #bacff4;
-  --comment-border-color: #679af4;
-  --comment-inverse-color: #445f8f;
-
-  // EXPL: The selected card's shadow: a short contact shadow and a soft one under it. Reaches at most 16px past the card,
-  //       the room the gutter leaves for it (annotation-gutter.scss).
-  --cmtr-card-shadow-focused: 0 1px 2px rgba(0, 0, 0, 0.06),
-    0 4px 12px rgba(0, 0, 0, 0.08);
-  // EXPL: The selected card's ring.
-  --cmtr-card-ring-focused: var(--text-accent);
-}
-
+// EXPL: Suggestion colours: the theme's green, red and orange, mixed toward its text colour in OKLCH. The 80% mix draws
+//       lines (underlines, strikes, diff bars); the 60% mix colours added text. 60% reads at 4.5:1 or better on the note
+//       in the default theme and Minimal, light and dark; `--color-green` alone reads at 2.6:1 (default light).
+// EXPL: A selected highlight keeps its colour and gains a line (editor.scss), so a text selection over it only ever
+//       blends with the resting colour.
+.theme-light,
 .theme-dark {
-  --addition-color: var(--color-green);
-  --addition-color-alt: color-mix(
-    in srgb-linear,
-    var(--addition-color),
-    white 10%
-  );
+  --addition-color: color-mix(in oklch, var(--color-green) 80%, var(--text-normal));
+  --addition-text-color: color-mix(in oklch, var(--color-green) 60%, var(--text-normal));
+  --deletion-color: color-mix(in oklch, var(--color-red) 80%, var(--text-normal));
 
-  --deletion-color: var(--color-red);
-  --deletion-color-alt: color-mix(
-    in srgb-linear,
-    var(--deletion-color),
-    white 10%
-  );
-
-  --substitution-color: var(--color-orange);
-  --substitution-color-alt: color-mix(
-    in srgb-linear,
-    var(--substitution-color),
-    white 10%
-  );
-
-  // EXPL: See the light-theme note above — pale at rest, saturated when selected. Dark themes mix
-  //       toward WHITE rather than black: a darker mark on a dark surface recedes instead of
-  //       advancing, which is the opposite of what selection should do.
   --highlight-color: var(--highlight-background, var(--text-highlight-bg));
-  --highlight-color-alt: color-mix(
-    in srgb,
-    var(--highlight-background, var(--text-highlight-bg)),
-    white 18%
-  );
+  --highlight-line-color: color-mix(in oklch, var(--color-yellow) 80%, var(--text-normal));
 
-  --comment-color: #445f8f;
-  --comment-border-color: #679af4;
-  --comment-inverse-color: #bacff4;
-
-  // EXPL: Deeper than in light themes: a shadow shows far less against a dark surface.
-  --cmtr-card-shadow-focused: 0 1px 2px rgba(0, 0, 0, 0.3),
-    0 4px 12px rgba(0, 0, 0, 0.35);
-  // EXPL: Mixed toward white: an accent is often too dark to show on a dark surface. An accent of #1f59b7 reads at
-  //       2.3:1 on Minimal's dark note, and at 4.4:1 mixed.
-  --cmtr-card-ring-focused: color-mix(in srgb, var(--text-accent), white 30%);
+  --comment-color: color-mix(in oklch, var(--color-blue) 20%, transparent);
+  --comment-border-color: color-mix(in oklch, var(--color-blue) 80%, var(--text-normal));
 }
 
 .cmtr-fail > button {
