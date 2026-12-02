@@ -198,12 +198,13 @@ class AnnotationNode extends Component {
 				let description = "";
 				switch (this.range.type) {
 					case SuggestionType.ADDITION:
-						description = "Added: ";
+						description = "Added";
 						break;
 					case SuggestionType.DELETION:
-						description = "Deleted: ";
+						description = "Deleted";
 						break;
 					case SuggestionType.HIGHLIGHT:
+						description = "Highlighted";
 						break;
 					case SuggestionType.COMMENT:
 						break;
@@ -221,12 +222,12 @@ class AnnotationNode extends Component {
 				const contents_from = createDiv(), contents_to = createDiv();
 				void MarkdownRenderer.render(app, text_slices[0] || "&nbsp;", contents_from, "", this).then(() => {
 					(contents_from.children[0] ?? contents_from).prepend(
-						createSpan({ cls: "cmtr-anno-gutter-annotation-desc", text: "Changed: " }),
+						createSpan({ cls: "cmtr-anno-gutter-annotation-desc", text: "Replaced" }),
 					);
 					this.annotation_view.append(...contents_from.childNodes as unknown as Node[]);
 					void MarkdownRenderer.render(app, text_slices[1] || "&nbsp;", contents_to, "", this).then(() => {
 						(contents_to.children[0] ?? contents_to).prepend(
-							createSpan({ cls: "cmtr-anno-gutter-annotation-desc", text: "To: " }),
+							createSpan({ cls: "cmtr-anno-gutter-annotation-desc", text: "With" }),
 						);
 						this.annotation_view.append(...contents_to.childNodes as unknown as Node[]);
 						contents_from.remove();
@@ -578,7 +579,7 @@ export class AnnotationMarker extends GutterMarker {
 		this.hideReplyBox();
 
 		this.annotation_thread = createDiv({
-			cls: ["cmtr-anno-gutter-thread", "cmtr-anno-gutter-thread-type-" + this.annotation.type],
+			cls: "cmtr-anno-gutter-thread",
 		});
 		this.annotation_thread.addEventListener("click", this.onCommentThreadClick.bind(this));
 

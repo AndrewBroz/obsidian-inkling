@@ -78,8 +78,11 @@
   margin-inline-end: 0;
 }
 
+// EXPL: Text in the column is sized from the note's text, not from `.cm-gutters`, which Obsidian sets to the line
+//       numbers' `--font-ui-smaller`.
 .cmtr-anno-gutter {
   width: 100%;
+  font-size: var(--font-text-size);
   transition: width 400ms ease-in-out;
 }
 
@@ -99,12 +102,12 @@
 }
 
 // EXPL: CodeMirror's base theme clips every gutter (`.cm-gutter { overflow: hidden }`), and the cards fill this one's
-//       width, so the selected card's shadow was cut off in a straight line at both sides. `clip` with a margin keeps
-//       the clipping the fold animation needs and lets the ring and shadow show: they reach at most 16px past a card.
-//       Three classes to win over the base theme's two.
+//       width, so a selected card's shadow was cut off in a straight line at both sides. `clip` with a margin keeps
+//       the clipping the fold animation needs and lets the shadow show: Obsidian's `--shadow-s` reaches 30px past a
+//       card. Three classes to win over the base theme's two.
 .cm-gutters > .cm-gutter.cmtr-anno-gutter {
   overflow: clip;
-  overflow-clip-margin: 16px;
+  overflow-clip-margin: 30px;
 }
 
 // EXPL: No margin while the gutter is folded or empty (`--cmtr-anno-gutter-open` is 0), so nothing of a card shows at
@@ -116,23 +119,24 @@
   }
 }
 
-// EXPL: A resting card is a tinted surface with a hairline edge (`--background-modifier-border`, the colour of
-//       Obsidian's own input and embed outlines). The tint alone stands out from the note by only 1.1:1. The edge is a
-//       box-shadow ring rather than a border, so it takes no room and follows the radius.
+// EXPL: A card is drawn as Obsidian draws a popover: the note's surface, a hairline border, `--radius-m` and the
+//       theme's corner shape. `overflow: clip` keeps the entries inside its corners.
 .cmtr-anno-gutter-thread {
   width: 100%;
   position: relative;
+  overflow: clip;
 
-  border: none;
+  border: var(--border-width, 1px) solid var(--background-modifier-border);
   border-radius: var(--radius-m);
+  corner-shape: var(--corner-shape);
 
-  background-color: var(--background-secondary);
-  box-shadow: 0 0 0 1px var(--background-modifier-border);
-
+  background-color: var(--background-primary);
   color: var(--text-normal);
+  font-size: var(--font-smaller);
+  line-height: var(--line-height-normal);
 
   transition:
-    background-color 120ms ease-in-out,
+    border-color 120ms ease-in-out,
     box-shadow 120ms ease-in-out;
 
   // EXPL: Kept inside the GutterElement's height by its `display: flow-root` (below), so stacked cards don't overlap.
@@ -140,58 +144,28 @@
 }
 
 .cmtr-anno-gutter-thread:hover {
-  box-shadow: 0 0 0 1px var(--background-modifier-border-hover);
+  border-color: var(--background-modifier-border-hover);
 }
 
-// EXPL: The selected card lifts onto the note's own surface, with an accent ring and a shadow. The ring carries the
-//       selection on its own where a shadow barely shows (dark themes). Entries paint `background-color: inherit`, so
-//       the whole card takes the new surface. Two classes, to win over `:hover` above.
-.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-highlight {
-  background-color: var(--background-primary);
+// EXPL: The selected card is drawn as Obsidian draws a popover being edited: a 2px edge in the focus border colour (the
+//       border and a 1px ring outside it), and the popover's `--shadow-s`. Neutral, so it reads the same on every kind
+//       of card. The draft card (pending-marker.ts) is being written, so it takes the same edge. Two classes, to win
+//       over `:hover` above.
+.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-highlight,
+.cmtr-anno-gutter-thread.cmtr-anno-gutter-thread-pending {
+  border-color: var(--background-modifier-border-focus);
   box-shadow:
-    0 0 0 1px var(--cmtr-card-ring-focused),
-    var(--cmtr-card-shadow-focused);
-}
-
-// EXPL: A suggestion card has a stripe on its leading edge in the suggestion's colour, as the note marks it. The label
-//       ("Added:", "Deleted:", "Changed:") says the same in words. Above the entries, which paint opaque backgrounds,
-//       and below the action buttons (z-index 30).
-.cmtr-anno-gutter-thread-type-addition,
-.cmtr-anno-gutter-thread-type-deletion,
-.cmtr-anno-gutter-thread-type-substitution {
-  &::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    z-index: 26;
-    width: 3px;
-    border-start-start-radius: var(--radius-m);
-    border-end-start-radius: var(--radius-m);
-    background-color: var(--cmtr-card-stripe);
-    pointer-events: none;
-  }
-}
-
-.cmtr-anno-gutter-thread-type-addition {
-  --cmtr-card-stripe: var(--addition-color);
-}
-
-.cmtr-anno-gutter-thread-type-deletion {
-  --cmtr-card-stripe: var(--deletion-color);
-}
-
-.cmtr-anno-gutter-thread-type-substitution {
-  --cmtr-card-stripe: var(--substitution-color);
+    0 0 0 1px var(--background-modifier-border-focus),
+    var(--shadow-s);
 }
 
 // EXPL: A long entry scrolls inside the card. `auto`, so a short one shows no scrollbar where scrollbars always show.
 .cmtr-anno-gutter-annotation {
   width: 100%;
-  max-height: 150px;
+  max-height: 16em;
 
   background-color: inherit;
-  padding: var(--size-2-2) var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
   position: relative;
 
   overflow-y: auto;
@@ -203,13 +177,14 @@
   animation-timeline: scroll(self);
 }
 
+// EXPL: Fully faded at the entry's bottom padding, so no line is cut by the card's edge.
 @keyframes cmtr-anno-gutter-more {
   from,
   95% {
     mask-image: linear-gradient(
       to bottom,
-      black calc(100% - 2.5em),
-      transparent
+      black calc(100% - 3em),
+      transparent calc(100% - var(--size-4-2))
     );
   }
 
@@ -218,54 +193,46 @@
   }
 }
 
-// EXPL: `:nth-child(1 of S)` / `:nth-last-child(1 of S)` (the CSS "of <selector-list>" form)
-//       match the first/last child *among siblings matching S*, ignoring any interleaved
-//       siblings entirely. This is deliberate: `.cmtr-anno-gutter-thread-actions` (the hover
-//       action row, see below) is a sibling of these entries and — being appended to the
-//       thread container before the entries are built (marker.ts toDOM()) — is the DOM's
-//       literal first child. Plain `:first-child` therefore never matched a lone entry (square
-//       top, rounded bottom only — reported as the card rendering as a "bottom segment"); using
-//       `of S` instead makes the rounding immune to the actions row's position in the DOM.
-.cmtr-anno-gutter-annotation:nth-child(1 of .cmtr-anno-gutter-annotation) {
-  border-top-left-radius: var(--radius-m);
-  border-top-right-radius: var(--radius-m);
-}
-
-.cmtr-anno-gutter-annotation:nth-last-child(1 of .cmtr-anno-gutter-annotation) {
-  border-bottom-left-radius: var(--radius-m);
-  border-bottom-right-radius: var(--radius-m);
-}
-
-// EXPL: No rule between replies. A thread is ONE utterance by several people, not a list of
-//       records — Google Docs separates replies inside a card with whitespace alone, and a hairline
-//       between every reply reads as a table, which is what made these cards look heavy. The entries
-//       already carry their own padding; this just adds air between adjacent ones. `+` (rather than
-//       a margin on every entry) keeps the card's last entry flush with its bottom padding.
+// EXPL: Replies are separated by space alone.
 .cmtr-anno-gutter-annotation + .cmtr-anno-gutter-annotation {
-  padding-top: var(--size-4-2);
+  padding-top: var(--size-4-1);
 }
 
-// EXPL: `flow-root` is load-bearing, not cosmetic. A GutterElement's height is NOT set by JS —
-//       `AnnotationGutterElement.update` deliberately skips it ("does not forcibly set the height"),
-//       so height is `auto` and the layout algorithm reads it back via `clientHeight`
-//       (annotation-gutter.ts) to decide where the NEXT element starts. The card's `margin-bottom`
-//       would otherwise COLLAPSE straight out of this element — it has no padding, border, or
-//       overflow to contain it — so `clientHeight` would miss the gap, `previous_element_end` would
-//       not reserve it, and tightly-stacked annotations would overlap by exactly the gap.
-//       `flow-root` establishes a block formatting context, containing the margin so it lands in
-//       `clientHeight` and the existing algorithm accounts for it with no JS change.
+// EXPL: `flow-root` is load-bearing. A GutterElement's height is `auto` and the layout reads it back via `clientHeight`
+//       (annotation-gutter.ts) to place the next element. Without a block formatting context the card's
+//       `margin-bottom` would collapse out of the element, and stacked cards would overlap by the gap.
 .cmtr-anno-gutter .cm-gutterElement {
   display: flow-root;
   transition: margin 200ms ease-in-out;
 }
 
-.cmtr-anno-gutter-annotation-desc {
-  font-weight: var(--font-bold);
+.cmtr-anno-gutter-annotation-view > * {
+  margin-block: 0.15em;
 }
 
-.cmtr-anno-gutter-annotation-view > * {
-  margin-block-start: 0.25em;
-  margin-block-end: 0.25em;
+// EXPL: The kind of suggestion in words ("Added", "Deleted", "Replaced … With", marker.ts), before its text.
+//       `inline-block`, so the text's underline or strike doesn't run through it.
+.cmtr-anno-gutter-annotation-desc {
+  display: inline-block;
+  margin-inline-end: 0.3em;
+  color: var(--text-muted);
+}
+
+.cmtr-anno-gutter-annotation-desc:empty {
+  display: none;
+}
+
+// EXPL: A suggestion's text carries the same mark as in the note (editor.scss).
+.cmtr-anno-gutter-annotation-addition > *,
+.cmtr-anno-gutter-annotation-substitution > :nth-child(2) {
+  color: var(--addition-text-color);
+  text-decoration: underline 1px var(--addition-color);
+  text-underline-offset: 2px;
+}
+
+.cmtr-anno-gutter-annotation-deletion > *,
+.cmtr-anno-gutter-annotation-substitution > :first-child {
+  text-decoration: line-through 1px var(--deletion-color);
 }
 
 // EXPL: A comment on code shows its quote as one short monospace line, cut off with an ellipsis, and a plain note
@@ -287,61 +254,57 @@
   }
 }
 
+// EXPL: `--text-warning` mixed toward the text colour, as the suggestion colours are (main.scss): alone it reads at
+//       2.95:1 in the default light theme. Sized as the author and date row is.
 .cmtr-code-quote-changed {
   margin-block-start: 0.2em;
-  color: var(--text-warning);
-  font-size: var(--font-ui-smaller);
-}
-
-// EXPL: These were `box-shadow: 0 0 0 2px` rings — an outline in all but name, and the reason a
-//       hovered reply grew a hard stroke inside an otherwise flat card. Hover/focus now tint the
-//       entry's own surface. `z-index` is retained: entries scroll within a fixed-height card, and
-//       the sticky metadata row (below) must not paint over the active entry.
-.cmtr-anno-gutter-annotation:hover {
-  background-image: linear-gradient(
-    var(--background-modifier-hover),
-    var(--background-modifier-hover)
-  );
-  z-index: 20;
-}
-
-// EXPL: `--background-modifier-active-hover` is a translucent overlay token (alpha well below 1,
-//       same family as `--background-modifier-hover` above), not an opaque surface. Assigning it
-//       to `background-color` would REPLACE this entry's opaque paint with a translucent wash,
-//       which is exactly the bug that made the comment pill see-through (see the write-up in
-//       editor.scss). It happens not to bleed document text today only because this entry always
-//       sits inside the opaque `.cmtr-anno-gutter-thread`. Layering it as a background-image over
-//       the inherited opaque base keeps the composite opaque on its own terms, rather than on an
-//       ancestor's good behaviour.
-.cmtr-anno-gutter-annotation:focus,
-.cmtr-anno-gutter-annotation-editing.cmtr-anno-gutter-annotation-editing {
-  background-image: linear-gradient(
-    var(--background-modifier-active-hover),
-    var(--background-modifier-active-hover)
-  );
-  z-index: 25;
+  color: color-mix(in oklch, var(--text-warning) 60%, var(--text-normal));
+  font-size: var(--font-smaller);
 }
 
 // EXPL: The author and time row (`createMetadataInfoElement`), which stays in view while a long entry scrolls. It paints
-//       the entry's background colour and its hover or editing tint (`background-image: inherit`), so it covers the
-//       text scrolling under it without a band of a different shade.
-// EXPL: `--text-muted`: `.cmtr-metadata-info`'s `--text-faint` reads at 1.9–2.6:1 on a card, below the 4.5:1 that
-//       small text needs.
+//       the entry's background, so it covers the text scrolling under it. The author is set apart by weight, the time
+//       by `--text-muted`, as Obsidian sets secondary text. No icons: the two fields read as name and date without them.
+// EXPL: `--font-smaller` of the card's text (12.25px beside 16px note text), not `--font-ui-smaller`, which Minimal
+//       sets to 11px.
 .cmtr-anno-gutter-annotation > .cmtr-metadata-info {
+  font-size: var(--font-smaller);
+  line-height: var(--line-height-tight);
   color: var(--text-muted);
+  gap: var(--size-4-2);
 
   position: sticky;
-  top: calc(-1 * var(--size-2-2));
+  top: calc(-1 * var(--size-4-2));
   background-color: inherit;
-  background-image: inherit;
   z-index: 10;
   padding: 2px 0;
+
+  .cmtr-metadata-info-icon {
+    display: none;
+  }
+
+  .cmtr-metadata-info-author-data {
+    color: var(--text-normal);
+    font-weight: var(--font-semibold);
+  }
 }
 
 // EXPL: Descendant, not compound: EmbeddableMarkdownEditor puts `cls` on its markdown-source-view wrapper
-//       (`editorEl`), and the `.cm-editor` is inside it. The compound selector these rules shipped with never matched.
-.cmtr-anno-gutter-annotation-editor .cm-editor {
+//       (`editorEl`), and the `.cm-editor` is inside it.
+// EXPL: A comment being edited, and the reply box, are Obsidian's text input: the form-field surface, a hairline border
+//       and `--input-radius`. The border takes the focus colour while the field has focus.
+.cmtr-anno-gutter-annotation-editor .cm-editor,
+.cmtr-anno-gutter-reply-editor .cm-editor {
   min-height: auto;
+  background-color: var(--background-modifier-form-field, var(--background-primary));
+  border: var(--input-border-width, 1px) solid var(--background-modifier-border);
+  border-radius: var(--input-radius, var(--radius-s));
+  corner-shape: var(--corner-shape);
+  padding: var(--size-2-2) var(--size-4-2);
+
+  &.cm-focused {
+    border-color: var(--background-modifier-border-focus);
+  }
 }
 
 // EXPL: Minimal sizes each line of a readable-width note to `--line-width` (40rem), at most `--max-width` (88%) of its
@@ -575,42 +538,13 @@
 // 	     Editor Comment Gutter Reply Box
 // ================================================
 
-// EXPL: Separated from the entries above by the same hairline the entries use between themselves,
-//       so the box reads as the next item in the thread rather than a detached widget.
-// EXPL: No divider above the reply box either — the input has its own surface, which is separation
-//       enough. A rule here read as a footer bolted onto the card rather than the next turn in the
-//       conversation.
 .cmtr-anno-gutter-reply {
-  padding: 0 var(--size-4-2) var(--size-4-2);
+  padding: 0 var(--size-4-3) var(--size-4-3);
 }
 
-// EXPL: `--background-modifier-form-field` is the surface Obsidian paints its own text inputs with,
-//       so the reply box reads as an input rather than as another comment. It must differ from the
-//       card's `--background-secondary` in BOTH themes to be legible: it does (form-field resolves
-//       to the primary surface, which is darker than secondary in dark mode and lighter in light
-//       mode — either way it separates). The fallback matters: a theme that leaves the token
-//       undefined would otherwise give the input `background-color: transparent`, i.e. an invisible
-//       field sitting on the card.
-// EXPL: Descendant selector for the same reason as `.cmtr-anno-gutter-annotation-editor .cm-editor` above; the
-//       compound form never matched, so the reply box had no surface and read as loose text under the card.
-.cmtr-anno-gutter-reply-editor .cm-editor {
-  min-height: auto;
-  background-color: var(
-    --background-modifier-form-field,
-    var(--background-primary)
-  );
-  // EXPL: The outline Obsidian gives its own inputs. On the selected card the field and the card are both the note's
-  //       surface, so without it the field doesn't show.
-  border: var(--input-border-width, 1px) solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  padding: var(--size-2-1) var(--size-2-2);
-}
-
-// EXPL: The draft card puts its reply box in the entry's body, where a submitted comment's text sits
-//       (pending-marker.ts). The entry already pads its content, so the box takes no padding of its own
-//       there: its text lines up with the header above it, as a submitted comment's text does.
-// EXPL: For the same reason the box there has no input surface: the draft card reads as the comment it is about to
-//       become, with the placeholder and caret in the body where its text will sit.
+// EXPL: The draft card puts its reply box in the entry's body, where a submitted comment's text sits (pending-marker.ts).
+//       There it has no padding and no input surface: the draft reads as the comment it is about to become, with the
+//       placeholder and caret where its text will be.
 .cmtr-anno-gutter-annotation-view > .cmtr-anno-gutter-reply {
   padding: 0;
 
